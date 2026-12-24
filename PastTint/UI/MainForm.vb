@@ -492,7 +492,7 @@ Public Class MainForm
         _swatches.Visible = tl = Tool.Paint : _smart.Visible = tl = Tool.Paint : _eraser.Visible = tl = Tool.Paint
         _autoCrop.Visible = tl = Tool.Crop : _doCrop.Visible = tl = Tool.Crop : _noCrop.Visible = tl = Tool.Crop
         _hint.Visible = tl <> Tool.Paint
-        _hint.Text = If(tl = Tool.Repair, Lang.T("Κόκκινο: θα επιδιορθωθεί. Μετά πάτησε «Αποκατάσταση».", "Red: will be repaired. Then press ""Restore""."),
+        _hint.Text = If(tl = Tool.Repair, Lang.T("Κόκκινο: θα επιδιορθωθεί. Μετά πάτησε το μπλε κουμπί.", "Red: will be repaired. Then press the blue button."),
                      If(tl = Tool.Keep, Lang.T("Σβήσε το κόκκινο από όπου δεν είναι φθορά.", "Rub out the red where there is no damage."),
                      Lang.T("Σύρε τις άκρες.", "Drag the edges.")))
         _strip.Height = Dip(If(tl = Tool.Paint, 88, 52))
@@ -678,6 +678,11 @@ Public Class MainForm
         Dim needs = todo.SelectMany(Function(p) If(p.Work Is Nothing, _set.Recipe, p.Work.Recipe).Needs(g IsNot Nothing)).ToList()
         If todo.Any(Function(p) p.Work?.Marks IsNot Nothing) Then needs.Add("lama")
         If Not Prepared(needs) Then Return
+        Await BatchAsync(todo, folder, g, True)
+    End Sub
+
+    ''' <summary>Restores and saves the photos one after the other. Returns how many were saved.</summary>
+    Private Async Function BatchAsync(todo As List(Of Photo), folder As String, g As GpuInfo, tell As Boolean) As Task(Of Integer)
         SetTool(Tool.Move)
         _job = New CancellationTokenSource
         Dim job = _job, bad As New List(Of String), done = 0
@@ -722,11 +727,16 @@ Public Class MainForm
         job.Dispose()
         _canvas.Redraw()
         UpdateAll()
-        If _closeAfter Then Close() : Return
+        If _closeAfter Then
+            Close()
+            Return done
+        End If
+        If Not tell Then Return done
         Dim text = Lang.T($"Αποθηκεύτηκαν {done} από {todo.Count} φωτογραφίες στον φάκελο:", $"{done} of {todo.Count} photos were saved in the folder:") & vbCrLf & folder
         If bad.Count > 0 Then text &= vbCrLf & vbCrLf & Lang.T("Δεν ολοκληρώθηκαν: ", "Not finished: ") & String.Join(", ", bad.Take(8)) & If(bad.Count > 8, "…", "")
         If MsgDialog.Ask(Me, If(stopped, Lang.T("Σταμάτησε", "Stopped"), Lang.T("Έτοιμο", "Done")), text, Lang.T("Άνοιγμα φακέλου", "Open folder")) Then Shell_.Open(folder)
-    End Sub
+        Return done
+    End Function
 
     ' ---------- saving ----------
 
@@ -961,6 +971,9 @@ Public Class MainForm
     End Function
     Friend Function TestSave(target As String) As Task
         Return WriteAsync(_photo, target)
+    End Function
+    Friend Function TestBatch(folder As String) As Task(Of Integer)
+        Return BatchAsync(_photos.ToList(), folder, Nothing, False)
     End Function
     Friend Sub TestCropBorders()
         SetTool(Tool.Crop) : AutoCrop() : DoCrop()

@@ -152,6 +152,16 @@ Public Module Tester
             f.Size = f.MinimumSize
             Shot(f, tag & "-7-small")
             f.TestTool(Tool.Move)
+            If full Then
+                ' all photos, one of them twice as large
+                f.Photos(1).Work.Recipe.Scale = 2
+                Dim all_ = f.TestBatch(Path.Combine(_out, "batch"))
+                Dim done_ = Finish(all_, 1500) AndAlso all_.IsCompletedSuccessfully
+                Dim files = Directory.GetFiles(Path.Combine(_out, "batch"))
+                Dim src2 = f.Photos(1).Work.Source
+                Dim large = files.Select(Function(n) PhotoFiles.Load(n)).Any(Function(q) q.W = src2.W * 2 AndAlso q.H = src2.H * 2)
+                Say(done_ AndAlso all_.Result = 2 AndAlso files.Length = 2 AndAlso large, $"all at once: {files.Length} files, enlarged {large}" & If(all_.Exception Is Nothing, "", all_.Exception.ToString()))
+            End If
             For Each d In {(DirectCast(New SettingsDialog(settings), Form), "8-settings"), (New BatchDialog(12, "C:\Photos", settings), "9-batch")}
                 Using d.Item1
                     d.Item1.Show(f)
