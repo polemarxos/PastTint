@@ -9,7 +9,7 @@ Everything runs on your own computer: no account, no uploads, no subscription. P
 | | |
 |---|---|
 | ![Before and after](docs/screenshots/1-before-after.png) | ![A street in New York about 1900](docs/screenshots/2-street.png) |
-| ![Found damage](docs/screenshots/3-repair.png) | ![Colour brush](docs/screenshots/4-paint.png) |
+| ![Found damage](docs/screenshots/3-repair.png) | ![Crop](docs/screenshots/4-crop.png) |
 
 Photos: Library of Congress.
 
