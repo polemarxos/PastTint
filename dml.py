@@ -1,7 +1,7 @@
 import re,urllib.request,time,traceback,sys,numpy as np,onnxruntime as o
 print(o.__version__,o.get_available_providers(),flush=True)
 s=open('PastTint/Core/Assets.vb',encoding='utf8').read()
-url={m[1]:'https://huggingface.co/'+m[2] for m in re.finditer(r'\.Id = "(\w+)".*?\.Url = Hf & "([^"]+)"',s,re.S)}
+url={m[1]:'https://huggingface.co/'+m[2] for m in re.finditer(r'\.Id = "(\w+)"[^}]*?\.Url = Hf & "([^"]+)"',s,re.S)}
 r=np.random.default_rng(1)
 def smooth(*sh):
     y,x=np.mgrid[0:sh[-2],0:sh[-1]];return (np.stack([0.5+0.4*np.sin(x/(20+7*c)+y/(31-5*c)) for c in range(sh[1])])[None]+r.normal(0,.02,sh)).clip(0,1).astype('f')
