@@ -8,6 +8,13 @@ def smooth(*sh):
 mask=np.zeros((1,1,512,512),'f');mask[:,:,200:215,50:450]=1
 feed={'scratch':[smooth(1,1,512,384)*2-1],'lama':[smooth(1,3,512,512),mask],'yunet':[smooth(1,3,640,640)*255],'gfpgan':[smooth(1,3,512,512)*2-1],'x4plus':[smooth(1,3,64,64)],'x4fast':[smooth(1,3,64,64)],'vivid':[np.repeat(smooth(1,1,512,512),3,1)],'light':[np.repeat(smooth(1,1,512,512),3,1)]}
 dims={'scratch':{'h':512,'w':384},'lama':{'batch':1},'x4plus':{'h':64,'w':64},'x4fast':{'batch_size':1,'height':64,'width':64}}
+import zipfile,io,shutil,os
+z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen('https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/index.json').read()) ) if False else None
+import json
+v=json.load(urllib.request.urlopen('https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/index.json'))['versions'];v=[x for x in v if '-' not in x][-1] ;print('warp',v)
+z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(f'https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/{v}/microsoft.direct3d.warp.{v}.nupkg').read()))
+n=[x for x in z.namelist() if x.lower().endswith('x64/d3d10warp.dll')][0];print(n)
+open(os.path.join(os.path.dirname(sys.executable),'d3d10warp.dll'),'wb').write(z.read(n))
 for d in range(4):
     try:
         so=o.SessionOptions();so.log_severity_level=3
@@ -15,8 +22,10 @@ for d in range(4):
         ss=o.InferenceSession('yunet.onnx',so,providers=[('DmlExecutionProvider',{'device_id':d,'skip_software_device_check':'True'}),'CPUExecutionProvider']);print('ADAPTER',d,ss.get_providers(),flush=True)
         if 'DmlExecutionProvider' in ss.get_providers(): dev=d;break
     except Exception as ex: print('ADAPTER',d,str(ex)[:300],flush=True)
+feed=dict(feed);feed['lama_graph']=feed['lama']
 for n,f in feed.items():
-    p=n+'.onnx';urllib.request.urlretrieve(url[n],p)
+    p=n+'.onnx'
+    if n in url: urllib.request.urlretrieve(url[n],p)
     def go(prov,fix):
         so=o.SessionOptions();so.enable_mem_pattern=False;so.enable_cpu_mem_arena=False;so.log_severity_level=3
         if fix:
