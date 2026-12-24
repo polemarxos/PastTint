@@ -6,6 +6,8 @@ Public Class Work
     Public Property Source As Pic
     Public Property Recipe As Recipe
     Public Property Mono As Boolean
+    ''' <summary>A colour print whose dyes have faded: its colours are of no use any more.</summary>
+    Public Property Faded As Boolean
 
     ''' <summary>Painted repairs: 0 nothing, 1 repair here, 2 leave this alone. Same size as Source.</summary>
     Public Property Marks As Byte()
@@ -21,6 +23,8 @@ Public Class Work
     Public Property Base As Pic
     Public Property Faced As Pic
     Public Property Faces As List(Of Face)
+    ''' <summary>Faces found before the repair, to be careful with them.</summary>
+    Private Features As List(Of Face)
     Public Property Ab As Single()
     Private _tone(2)() As Byte
     Private _maskKey, _repairKey, _baseKey, _faceKey, _abKey, _toneKey, _findKey As String
@@ -32,8 +36,9 @@ Public Class Work
         Me.Source = source
         Me.Recipe = recipe.Copy()
         Mono = source.IsMono()
-        ' a photo that already has colours keeps them
-        If Not Mono Then Me.Recipe.Colorize = False
+        Faded = Not Mono AndAlso source.IsFaded()
+        ' a photo that already has good colours keeps them
+        If Not Mono AndAlso Not Faded Then Me.Recipe.Colorize = False
     End Sub
 
     Public ReadOnly Property HasResult As Boolean
@@ -63,7 +68,7 @@ Public Class Work
         Dim marked = Marks IsNot Nothing AndAlso Marks.Any(Function(v) v = 1)
         Dim a = _stamp & "|" & If(r.Repair OrElse marked, r.Repair & "," & If(r.Repair, r.Sensitivity.ToString("0.00"), "") & "," & _marksStamp, "none")
         Dim b = a & "|" & r.Scale & "," & r.Grain.ToString("0.00")
-        Dim c = b & "|" & r.Faces
+        Dim c = b & "|" & r.Faces & "," & (Mono OrElse r.Colorize)
         Return (a, b, c, c & "|" & r.ColorModel)
     End Function
 
@@ -77,12 +82,26 @@ Public Class Work
             say(Lang.T("Εντοπισμός φθορών", "Looking for damage"), 0)
             If r.Repair Then FindDamage(nets)
             ct.ThrowIfCancellationRequested()
+            Dim t = Lang.T("Επιδιόρθωση φθορών", "Repairing damage")
+            Dim bad = If(r.Repair, ScratchFinder.Severity(Found), 0)
+            If bad > 0 AndAlso Features Is Nothing Then
+                ' a first quick repair, only to see where the faces are
+                say(t, 0)
+                Dim quick = ScratchFinder.Mask(Found, Marks, Source.W, Source.H, r.Sensitivity)
+                Features = FaceFinder.Find(nets, Inpainter.Fill(nets, Source, quick, 1, Nothing, ct), ct)
+                _maskKey = Nothing
+            End If
             Dim m = CurrentMask(r)
             repaired_ = Source
             If m IsNot Nothing Then
-                Dim t = Lang.T("Επιδιόρθωση φθορών", "Repairing damage")
-                say(t, 0)
-                repaired_ = Inpainter.Fill(nets, Source, m, Sub(f) say(t, f), ct)
+                say(t, 0.2)
+                repaired_ = Inpainter.Fill(nets, Source, m, bad, Sub(f) say(t, If(bad > 0, 0.2 + f * 0.4, f)), ct)
+                If bad > 0 Then
+                    ' what still looks like a fold is repaired once more
+                    Dim rest = ScratchFinder.Find(nets, repaired_)
+                    Dim again = ScratchFinder.Mask(rest, If(Marks Is Nothing, Nothing, Marks.Select(Function(v) If(v = 2, v, CByte(0))).ToArray()), Source.W, Source.H, r.Sensitivity, bad, Features)
+                    repaired_ = Inpainter.Fill(nets, repaired_, again, bad, Sub(f) say(t, 0.7 + f * 0.3), ct)
+                End If
             End If
             base_ = Nothing
         End If
@@ -103,7 +122,7 @@ Public Class Work
                 say(t, 0)
                 faces_ = FaceFinder.Find(nets, repaired_, ct)
                 Dim good = faces_.Where(Function(f) FaceRestorer.Usable(f)).ToList()
-                If good.Count > 0 Then faced_ = FaceRestorer.Run(nets, repaired_, base_, r.Scale, good, Mono, Sub(f) say(t, f), ct)
+                If good.Count > 0 Then faced_ = FaceRestorer.Run(nets, repaired_, base_, r.Scale, good, Mono OrElse r.Colorize, Sub(f) say(t, f), ct)
             End If
         End If
         Dim ab_ = Ab
@@ -138,7 +157,7 @@ Public Class Work
     Public Function CurrentMask(r As Recipe) As Byte()
         Dim key = _findKey & "|" & r.Repair & "|" & r.Sensitivity.ToString("0.00") & "|" & _marksStamp & "|" & _stamp
         If key <> _maskKey Then
-            Mask = If((r.Repair AndAlso Found IsNot Nothing) OrElse Marks IsNot Nothing, ScratchFinder.Mask(If(r.Repair, Found, Nothing), Marks, Source.W, Source.H, r.Sensitivity), Nothing)
+            Mask = If((r.Repair AndAlso Found IsNot Nothing) OrElse Marks IsNot Nothing, ScratchFinder.Mask(If(r.Repair, Found, Nothing), Marks, Source.W, Source.H, r.Sensitivity, If(r.Repair, ScratchFinder.Severity(Found), 0), Features), Nothing)
             _maskKey = key
         End If
         Return Mask
@@ -155,6 +174,7 @@ Public Class Work
         _stamp += 1
         Found = Nothing
         Faces = Nothing
+        Features = Nothing
         Drop()
     End Sub
 

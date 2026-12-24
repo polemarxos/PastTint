@@ -15,6 +15,10 @@ Public Class MainForm
     Private _filling As Boolean
     Private _loading As Integer
     Private _ready As Boolean
+    ' the networks stay on the graphics card for a while, so the next photo starts at once
+    Private _nets As Nets
+    Private ReadOnly _idle As New System.Windows.Forms.Timer With {.Interval = 300000}
+    Private _took As New Dictionary(Of Photo, String)
     Public Property Rebuild As Boolean
 
     Private ReadOnly _side As New Panel, _open As Btn, _settings As Btn, _list As New PhotoList, _card As New JobCard, _count As New Label, _allBox As New Panel, _all As Btn
@@ -196,6 +200,7 @@ Public Class MainForm
         Controls.Add(_side)
 
         ' ---------- events ----------
+        AddHandler _idle.Tick, Sub() If Not Busy Then FreeNets()
         AddHandler _open.Click, Sub() PickFiles()
         AddHandler _empty.Click, Sub() PickFiles()
         AddHandler _settings.Click, Sub() ShowSettings()
@@ -474,7 +479,7 @@ Public Class MainForm
             ' the next photos start with the same settings
             Dim colorize = _set.Recipe.Colorize
             _set.Recipe = r.Copy()
-            If Not w.Mono Then _set.Recipe.Colorize = colorize
+            If Not w.Mono AndAlso Not w.Faded Then _set.Recipe.Colorize = colorize
         End If
         EnableRows()
         If _photo IsNot Nothing AndAlso _photo.State = PhotoState.Saved Then _photo.State = PhotoState.Restored
@@ -612,6 +617,20 @@ Public Class MainForm
         If _closeAfter Then Close()
     End Sub
 
+    Private Sub FreeNets()
+        _idle.Stop()
+        _nets?.Dispose()
+        _nets = Nothing
+    End Sub
+
+    Private Function NetsFor(g As GpuInfo) As Nets
+        Dim index = If(g Is Nothing, -1, g.Index)
+        _idle.Stop()
+        If _nets IsNot Nothing AndAlso _nets.GpuIndex <> index Then FreeNets()
+        If _nets Is Nothing Then _nets = New Nets(index, g IsNot Nothing AndAlso g.VramGb >= 9)
+        Return _nets
+    End Function
+
     ''' <summary>Restores one photo. Returns True when it is finished.</summary>
     Private Async Function RunAsync(p As Photo, g As GpuInfo, waiting As Integer, failed As Action(Of Exception)) As Task(Of Boolean)
         Dim own = _job Is Nothing
@@ -632,19 +651,27 @@ Public Class MainForm
                     _card.Fraction = Math.Min(0.99, (names.Count - 1 + s.Fraction) / 6)
                     _card.Invalidate()
                 End Sub)
-            Dim last = 0L
+            Dim last = 0L, times As New List(Of String)
+            Dim n = NetsFor(g)
             Await Task.Run(Sub()
-                               Using n As New Nets(If(g Is Nothing, -1, g.Index))
-                                   p.Work.Run(n, Sub(s)
-                                                     If s.Fraction > 0 AndAlso s.Fraction < 1 AndAlso clock.ElapsedMilliseconds - last < 80 Then Return
-                                                     last = clock.ElapsedMilliseconds
-                                                     report.Report(s)
-                                                 End Sub, ct)
-                               End Using
+                               Dim step_ = "", from = 0.0
+                               p.Work.Run(n, Sub(s)
+                                                 If s.Text <> step_ Then
+                                                     If step_ <> "" Then times.Add($"{step_} {clock.Elapsed.TotalSeconds - from:0.0}")
+                                                     step_ = s.Text : from = clock.Elapsed.TotalSeconds
+                                                 End If
+                                                 If s.Fraction > 0 AndAlso s.Fraction < 1 AndAlso clock.ElapsedMilliseconds - last < 80 Then Return
+                                                 last = clock.ElapsedMilliseconds
+                                                 report.Report(s)
+                                             End Sub, ct)
+                               ' on the processor the memory is needed for other programs
+                               If Not n.OnGpu Then n.Dispose()
                            End Sub)
             ok = True
             p.State = PhotoState.Restored
-            Log.Write($"Restored {p.Work.Source.W} x {p.Work.Source.H} in {clock.Elapsed.TotalSeconds:0.0} s on " & If(g Is Nothing, "the processor", g.Name))
+            Log.Write($"Restored {p.Work.Source.W} x {p.Work.Source.H} in {clock.Elapsed.TotalSeconds:0.0} s on " & If(g Is Nothing, "the processor", g.Name) & ": " & String.Join(", ", times))
+            Dim slow = If(g Is Nothing, {}, Nets.FailedTitles())
+            _took(p) = $" · {clock.Elapsed.TotalSeconds:0.0} " & Lang.T("δευτ. σε ", "s on ") & If(g Is Nothing, Lang.T("επεξεργαστή", "the processor"), g.Name) & If(slow.Length = 0, "", Lang.T(" (στον επεξεργαστή: ", " (on the processor: ") & String.Join(", ", slow) & ")")
         Catch ex As OperationCanceledException
         Catch ex As Exception
             Log.Write("Restoring failed", ex)
@@ -653,6 +680,7 @@ Public Class MainForm
         If own Then
             _job.Dispose()
             _job = Nothing
+            If _nets IsNot Nothing Then _idle.Start()
         End If
         _canvas.Redraw()
         UpdateAll()
@@ -725,6 +753,7 @@ Public Class MainForm
         Dim stopped = job.IsCancellationRequested
         _job = Nothing
         job.Dispose()
+        If _nets IsNot Nothing Then _idle.Start()
         _canvas.Redraw()
         UpdateAll()
         If _closeAfter Then
@@ -822,10 +851,12 @@ Public Class MainForm
         If _photo Is Nothing Then Return ""
         If w Is Nothing Then Return Lang.T("Αυτό το αρχείο δεν ανοίγει ως φωτογραφία.", "This file can't be opened as a photo.")
         Dim t = $"{w.Source.W} × {w.Source.H}"
-        If Not w.HasResult Then Return t & If(w.Mono, "", Lang.T(" · Έχει ήδη χρώμα, οπότε ο χρωματισμός ξεκινά κλειστός.", " · Already in colour, so colouring starts switched off."))
+        If Not w.HasResult Then Return t & If(w.Mono, "", If(w.Faded, Lang.T(" · Τα χρώματα έχουν ξεθωριάσει, οπότε η φωτογραφία θα χρωματιστεί από την αρχή.", " · The colours have faded, so the photo will be coloured anew."), Lang.T(" · Έχει ήδη χρώμα, οπότε ο χρωματισμός ξεκινά κλειστός.", " · Already in colour, so colouring starts switched off.")))
         If w.ResultScale > 1 Then t &= $" → {w.Base.W} × {w.Base.H}"
         If w.Faces IsNot Nothing Then t &= " · " & If(w.Faces.Count = 0, Lang.T("δεν βρέθηκαν πρόσωπα", "no faces found"), If(w.Faces.Count = 1, Lang.T("1 πρόσωπο", "1 face"), w.Faces.Count & Lang.T(" πρόσωπα", " faces")))
         If w.Recipe.Colorize Then t &= Lang.T(" · Τα χρώματα είναι εκτίμηση του AI, όχι τα πραγματικά.", " · The colours are the AI's guess, not the real ones.")
+        Dim took As String = Nothing
+        If _took.TryGetValue(_photo, took) Then t &= took
         Return t
     End Function
 
@@ -946,6 +977,7 @@ Public Class MainForm
         If Not e.Cancel AndAlso Program.SelfTest Is Nothing Then
             _set.Maximized = WindowState = FormWindowState.Maximized
             Dim b = If(WindowState = FormWindowState.Normal, Size, RestoreBounds.Size)
+            FreeNets()
             _set.WindowW = b.Width : _set.WindowH = b.Height
             _set.Save()
         End If

@@ -45,7 +45,7 @@ Public Class Recipe
     ''' <summary>The files this recipe needs. The large upscaler is only practical on a graphics card.</summary>
     Public Function Needs(onGpu As Boolean) As String()
         Dim l As New List(Of String) From {"onnxruntime", "directml"}
-        If Repair Then l.AddRange({"scratch", "lama"})
+        If Repair Then l.AddRange({"scratch", "lama", "yunet"})
         If UsesUpscaler Then l.Add(If(onGpu, "x4plus", "x4fast"))
         If Faces Then l.AddRange({"yunet", "gfpgan"})
         If Colorize Then l.Add(ColorModel)

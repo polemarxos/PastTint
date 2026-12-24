@@ -80,6 +80,17 @@ Public Class PictureTests
     End Sub
 
     <Fact>
+    Public Sub Faded_prints_are_recognised()
+        Dim faded As New Pic(100, 100), good As New Pic(100, 100), blue As New Pic(100, 100)
+        For i = 0 To 9999
+            Dim v = i Mod 100
+            faded.D(i * 3) = CByte(90 + v) : faded.D(i * 3 + 1) = CByte(40 + v) : faded.D(i * 3 + 2) = CByte(110 + v)
+            good.D(i * 3) = CByte(v) : good.D(i * 3 + 1) = CByte(10 + v) : good.D(i * 3 + 2) = CByte(5 + v * 2)
+        Next
+        Assert.True(faded.IsFaded()) : Assert.False(good.IsFaded()) : Assert.False(blue.IsFaded())
+    End Sub
+
+    <Fact>
     Public Sub Scan_borders_are_found()
         Dim p = Gradient(400, 300)
         For y = 0 To 299
@@ -157,6 +168,18 @@ Public Class LogicTests
         found(55) = 250 : user(55) = 2 : user(0) = 1
         Dim m = ScratchFinder.Mask(found, user, 10, 10, 0.5)
         Assert.Equal(CByte(0), m(55)) : Assert.Equal(CByte(255), m(0)) : Assert.Equal(CByte(255), m(54))
+    End Sub
+
+    <Fact>
+    Public Sub Wide_marks_spare_the_mouth()
+        Const N As Integer = 1000
+        Dim found(N * N - 1) As Byte
+        For y = 450 To 500 : For x = 0 To N - 1 : found(y * N + x) = 255 : Next : Next
+        Dim f As New Face With {.Points = {400, 250, 600, 250, 500, 350, 425, 475, 575, 475}}
+        Dim a = ScratchFinder.Mask(found, Nothing, N, N, 0.5, 1), b = ScratchFinder.Mask(found, Nothing, N, N, 0.5, 1, New List(Of Face) From {f})
+        Assert.Equal(CByte(255), a(506 * N + 500)) : Assert.Equal(CByte(255), b(506 * N + 10))
+        Assert.Equal(CByte(0), b(506 * N + 500)) : Assert.Equal(CByte(255), b(475 * N + 500))
+        Assert.Equal(1.0, ScratchFinder.Severity(found)) : Assert.Equal(0.0, ScratchFinder.Severity(New Byte(99) {}))
     End Sub
 
     <Fact>

@@ -17,4 +17,8 @@
   <ItemGroup>
     <Compile Include="..\..\PastTint\Core\*.vb" LinkBase="Core" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\PastTint\Core\lama_graph.onnx" LogicalName="lama_graph.onnx" />
+  </ItemGroup>
+
 </Project>

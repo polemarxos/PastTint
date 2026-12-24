@@ -24,6 +24,7 @@ Opens JPG, PNG, TIFF, BMP and GIF. Saves JPG, PNG and TIFF with the date, place 
 - The colours are a guess. The AI knows that grass is green, not which colour a dress had.
 - The face step adds detail that is not in the photo. If someone no longer looks like themselves, lower its strength or switch it off.
 - Crop away the black and white borders of a scan first (Crop → Remove borders). The colours get better.
+- Colour prints from the 60s and 70s that turned magenta are coloured anew. To keep what is left of their own colours, switch Colour off.
 - A graphics card with DirectX 12 (NVIDIA, AMD, Intel) makes it much faster. Without one, a photo of 1000 pixels takes one to two minutes.
 
 | Key | |

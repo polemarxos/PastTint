@@ -147,6 +147,26 @@ Public Class Pic
         Return total = 0 OrElse Math.Sqrt(spread / total) < 9
     End Function
 
+    ''' <summary>
+    ''' True for a colour print whose dyes have faded: then even the darkest parts, which should be nearly black, have a strong tint.
+    ''' </summary>
+    Public Function IsFaded() As Boolean
+        Dim lev = 0
+        While Math.Max(W >> lev, H >> lev) > 700 : lev += 1 : End While
+        Dim p = Level(lev), hist(255) As Integer, n = 0
+        For i = 0 To p.D.Length - 3 Step 3 : hist(CInt(Fix(Luma(p.D(i), p.D(i + 1), p.D(i + 2))))) += 1 : n += 1 : Next
+        Dim limit = 0, s = 0
+        While limit < 255 AndAlso s + hist(limit) < n * 0.06 : s += hist(limit) : limit += 1 : End While
+        Dim a = 0.0, b = 0.0, k = 0, l1 = 0F, a1 = 0F, b1 = 0F, light = 0.0
+        For i = 0 To p.D.Length - 3 Step 3
+            If Luma(p.D(i), p.D(i + 1), p.D(i + 2)) > limit Then Continue For
+            LabColor.FromRgb(p.D(i + 2), p.D(i + 1), p.D(i), l1, a1, b1)
+            a += a1 : b += b1 : light += l1 : k += 1
+        Next
+        ' real dark colours are darker than faded ones
+        Return k > 0 AndAlso Math.Sqrt(a * a + b * b) / k > 15 AndAlso light / k > 14
+    End Function
+
     ''' <summary>The part inside a black or white scan border, or the whole picture.</summary>
     Public Function InnerPart() As (X As Integer, Y As Integer, W As Integer, H As Integer)
         Dim lev = 0

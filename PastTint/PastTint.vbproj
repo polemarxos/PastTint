@@ -13,7 +13,7 @@
     <RemoveIntegerChecks>true</RemoveIntegerChecks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>PastTint</Product>
     <Company>polemarxos</Company>
     <Description>Restores and colorizes old photos</Description>
@@ -30,6 +30,10 @@
 
   <ItemGroup>
     <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Core\lama_graph.onnx" LogicalName="lama_graph.onnx" />
   </ItemGroup>
 
 </Project>

@@ -4,18 +4,28 @@ Imports Microsoft.ML.OnnxRuntime.Tensors
 
 ''' <summary>Finds scratches, creases and dust.</summary>
 Public Module ScratchFinder
-    ''' <summary>Probability per pixel, 0 to 255, in the size of the photo.</summary>
+    ''' <summary>
+    ''' Probability per pixel, 0 to 255, in the size of the photo. Looks twice: large for fine scratches, small for wide tears and holes.
+    ''' </summary>
     Public Function Find(nets As Nets, p As Pic) As Byte()
-        Dim k = Math.Min(1.0, If(nets.OnGpu, 1536, 1024) / CDbl(Math.Max(p.W, p.H)))
+        Dim side = Math.Min(If(nets.OnGpu, 1536, 1024), Math.Max(p.W, p.H))
+        Dim a = Look(nets, p, side), b = Look(nets, p, side \ 2)
+        For i = 0 To a.Length - 1
+            If b(i) > a(i) Then a(i) = b(i)
+        Next
+        Return a
+    End Function
+
+    Private Function Look(nets As Nets, p As Pic, side As Integer) As Byte()
+        Dim k = side / CDbl(Math.Max(p.W, p.H))
         Dim w = Math.Max(16, CInt(p.W * k / 16) * 16), h = Math.Max(16, CInt(p.H * k / 16) * 16)
         Dim s = p.Resize(w, h)
         Dim t As New DenseTensor(Of Single)({1, 1, h, w})
-        Dim b = t.Buffer
         Dim data(w * h - 1) As Single
         For i = 0 To w * h - 1
             data(i) = Pic.Luma(s.D(i * 3), s.D(i * 3 + 1), s.D(i * 3 + 2)) / 127.5F - 1
         Next
-        data.AsSpan().CopyTo(b.Span)
+        data.AsSpan().CopyTo(t.Buffer.Span)
         Dim o = nets.Run("scratch", t).Values.First()
         Dim r(p.W * p.H - 1) As Byte
         Parallel.For(0, p.H, Sub(y)
@@ -31,15 +41,41 @@ Public Module ScratchFinder
         Return r
     End Function
 
-    ''' <summary>The parts to repair: what was found, plus what the user painted, minus what the user rubbed out (1 = add, 2 = keep).</summary>
-    Public Function Mask(found As Byte(), user As Byte(), w As Integer, h As Integer, sensitivity As Double) As Byte()
+    ''' <summary>0 for a photo with a few scratches, 1 for one that was folded or torn.</summary>
+    Public Function Severity(found As Byte()) As Double
+        If found Is Nothing Then Return 0
+        Dim n = 0
+        For Each v In found : If v > 102 Then n += 1
+        Next
+        Return Math.Clamp((n / CDbl(found.Length) - 0.012) / 0.03, 0, 1)
+    End Function
+
+    ''' <summary>
+    ''' The parts to repair: what was found, plus what the user painted, minus what the user rubbed out (1 = add, 2 = keep).
+    ''' In a badly damaged photo the marks get wider, because folds have a shadow next to them; but not on eyes, nose and mouth.
+    ''' </summary>
+    Public Function Mask(found As Byte(), user As Byte(), w As Integer, h As Integer, sensitivity As Double, Optional severity As Double = 0, Optional faces As List(Of Face) = Nothing) As Byte()
         Dim m(w * h - 1) As Byte
         If found IsNot Nothing Then
-            Dim limit = CInt((0.8 - 0.7 * sensitivity) * 255)
+            Dim limit = CInt((0.8 - 0.7 * sensitivity - 0.15 * severity) * 255), side = Math.Max(w, h)
             For i = 0 To m.Length - 1
                 If found(i) > limit Then m(i) = 255
             Next
-            m = Planes.Grow(m, w, h, Math.Max(1, Math.Max(w, h) \ 500))
+            Dim thin = m
+            m = Planes.Grow(thin, w, h, Math.Max(1, CInt(side / 1024.0 * (2 + severity))))
+            If severity > 0 Then
+                ' the thick parts: what is left after taking off the edge
+                Dim off(m.Length - 1) As Byte
+                For i = 0 To m.Length - 1 : If thin(i) = 0 Then off(i) = 255
+                Next
+                off = Planes.Grow(off, w, h, Math.Max(1, CInt(side / 512.0)))
+                For i = 0 To m.Length - 1 : off(i) = CByte(255 - off(i)) : Next
+                Dim wide = Planes.Grow(off, w, h, Math.Max(1, CInt(side / 1024.0 * 11 * severity)))
+                Dim careful = Features(faces, w, h)
+                For i = 0 To m.Length - 1
+                    If wide(i) <> 0 AndAlso (careful Is Nothing OrElse careful(i) = 0) Then m(i) = 255
+                Next
+            End If
         End If
         If user IsNot Nothing Then
             For i = 0 To m.Length - 1
@@ -49,16 +85,36 @@ Public Module ScratchFinder
         End If
         Return m
     End Function
+
+    ''' <summary>Eyes, nose and mouth of every face.</summary>
+    Private Function Features(faces As List(Of Face), w As Integer, h As Integer) As Byte()
+        If faces Is Nothing OrElse faces.Count = 0 Then Return Nothing
+        Dim r(w * h - 1) As Byte
+        For Each f In faces
+            Dim q = f.Points
+            Dim eye = Math.Sqrt((q(2) - q(0)) ^ 2 + (q(3) - q(1)) ^ 2)
+            Dim spots = {(q(0), q(1), 0.36, 0.26), (q(2), q(3), 0.36, 0.26), (q(4), q(5), 0.28, 0.28), ((q(6) + q(8)) / 2, (q(7) + q(9)) / 2, 0.62, 0.32)}
+            For Each s In spots
+                Dim rx = s.Item3 * eye, ry = s.Item4 * eye
+                For y = Math.Max(0, CInt(s.Item2 - ry)) To Math.Min(h - 1, CInt(s.Item2 + ry))
+                    For x = Math.Max(0, CInt(s.Item1 - rx)) To Math.Min(w - 1, CInt(s.Item1 + rx))
+                        If ((x - s.Item1) / rx) ^ 2 + ((y - s.Item2) / ry) ^ 2 <= 1 Then r(y * w + x) = 255
+                    Next
+                Next
+            Next
+        Next
+        Return r
+    End Function
 End Module
 
 ''' <summary>Fills the marked parts from their surroundings.</summary>
 Public Module Inpainter
     Private Const N As Integer = 512
 
-    Public Function Fill(nets As Nets, p As Pic, mask As Byte(), progress As Action(Of Double), ct As CancellationToken) As Pic
+    Public Function Fill(nets As Nets, p As Pic, mask As Byte(), severity As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
         If Not mask.Any(Function(v) v <> 0) Then Return p
-        ' larger scans are repaired at up to 2048 pixels: the network needs to see enough around a tear
-        Dim k = Math.Min(1.0, 2048.0 / Math.Max(p.W, p.H))
+        ' a badly damaged photo is repaired at 512 pixels: the network then sees all of it at once and invents fewer folds
+        Dim k = Math.Min(1.0, If(severity >= 0.5, 512.0, 2048.0) / Math.Max(p.W, p.H))
         Dim w = Math.Max(1, CInt(p.W * k)), h = Math.Max(1, CInt(p.H * k))
         Dim work = If(k < 1, p.Resize(w, h), p.Clone())
         Dim m(w * h - 1) As Byte
