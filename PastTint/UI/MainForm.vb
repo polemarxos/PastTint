@@ -18,7 +18,7 @@ Public Class MainForm
     Public Property Rebuild As Boolean
 
     Private ReadOnly _side As New Panel, _open As Btn, _settings As Btn, _list As New PhotoList, _card As New JobCard, _count As New Label, _allBox As New Panel, _all As Btn
-    Private ReadOnly _main As New Panel, _empty As New EmptyView, _canvas As New Canvas, _bar As New Panel, _strip As New Panel, _status As New Label
+    Private ReadOnly _main As New Panel, _view As New Panel, _empty As New EmptyView, _canvas As New Canvas, _bar As New Panel, _strip As New Panel, _status As New Label
     Private ReadOnly _tools As New Dictionary(Of Tool, Btn)
     Private ReadOnly _undo As Btn, _redo As Btn, _left As Btn, _right As Btn, _compare As Btn, _fit As Btn
     Private ReadOnly _size As New Slider, _swatches As New SwatchBar, _smart As Btn, _eraser As Btn, _hint As New Label, _autoCrop As Btn, _doCrop As Btn, _noCrop As Btn
@@ -40,7 +40,7 @@ Public Class MainForm
         AllowDrop = True
         DoubleBuffered = True
         Dim area = Screen.PrimaryScreen.WorkingArea
-        MinimumSize = New Size(Math.Min(Dip(1120), area.Width), Math.Min(Dip(680), area.Height))
+        MinimumSize = New Size(Math.Min(Dip(1200), area.Width), Math.Min(Dip(680), area.Height))
         Size = New Size(Math.Min(area.Width, Math.Max(MinimumSize.Width, If(settings.WindowW > 0, settings.WindowW, Dip(1360)))),
                         Math.Min(area.Height, Math.Max(MinimumSize.Height, If(settings.WindowH > 0, settings.WindowH, Dip(840)))))
         StartPosition = FormStartPosition.CenterScreen
@@ -94,14 +94,14 @@ Public Class MainForm
         _undo = New Btn("", "undo") : _redo = New Btn("", "redo") : _left = New Btn("", "left") : _right = New Btn("", "right")
         _compare = New Btn(Lang.T("Πριν / μετά", "Before / after"), "compare") With {.Checked = True}
         _fit = New Btn("100%", "fit")
-        _fit.Width = Dip(92)
+        _fit.Width = Dip(86)
         Dim x = Dip(16)
         For Each b In {_tools(Tool.Move), _tools(Tool.Repair), _tools(Tool.Keep), _tools(Tool.Paint), Nothing, _tools(Tool.Crop), _left, _right, Nothing, _undo, _redo, Nothing, _compare, _fit}
-            If b Is Nothing Then x += Dip(10) : Continue For
+            If b Is Nothing Then x += Dip(8) : Continue For
             If b.Text = "" Then b.Width = Dip(38)
             b.Location = New Point(x, Dip(9))
             _bar.Controls.Add(b)
-            x = b.Right + Dip(5)
+            x = b.Right + Dip(3)
         Next
 
         ' ---------- below: settings of the tool ----------
@@ -139,10 +139,15 @@ Public Class MainForm
         _status.UseMnemonic = False
         _status.AutoEllipsis = True
         _empty.Dock = DockStyle.Fill
-        _main.Controls.Add(_canvas)
-        _main.Controls.Add(_strip)
-        _main.Controls.Add(_bar)
-        _main.Controls.Add(_status)
+        _view.Dock = DockStyle.Fill
+        _view.BackColor = Theme.Back
+        _view.Visible = False
+        For Each c In New Control() {_bar, _strip, _canvas, _status}
+            c.Dock = DockStyle.None
+            _view.Controls.Add(c)
+        Next
+        AddHandler _view.Resize, Sub() LayoutView()
+        _main.Controls.Add(_view)
         _main.Controls.Add(_empty)
 
         ' ---------- right: steps ----------
@@ -492,8 +497,23 @@ Public Class MainForm
                      Lang.T("Σύρε τις άκρες.", "Drag the edges.")))
         _strip.Height = Dip(If(tl = Tool.Paint, 88, 52))
         _strip.Visible = tl <> Tool.Move
+        LayoutView()
         LayoutStrip()
         _canvas.Focus()
+    End Sub
+
+    ''' <summary>Tools, settings of the tool, photo and status line, from top to bottom.</summary>
+    Private Sub LayoutView()
+        Dim w = _view.ClientSize.Width, h = _view.ClientSize.Height
+        If w < 50 OrElse h < 150 Then Return
+        _bar.SetBounds(0, 0, w, Dip(54))
+        Dim y = _bar.Bottom
+        If _canvas.Tool <> Tool.Move Then
+            _strip.SetBounds(0, y, w, _strip.Height)
+            y = _strip.Bottom
+        End If
+        _status.SetBounds(0, h - Dip(28), w, Dip(28))
+        _canvas.SetBounds(0, y, w, h - Dip(28) - y)
     End Sub
 
     Private Sub LayoutStrip()
@@ -765,8 +785,7 @@ Public Class MainForm
     Private Sub UpdateAll(Optional keepStatus As Boolean = False)
         Dim w = CurrentWork(), has = w IsNot Nothing
         _empty.Visible = _photos.Count = 0
-        _bar.Visible = _photos.Count > 0 : _canvas.Visible = _photos.Count > 0 : _status.Visible = _photos.Count > 0
-        If _photos.Count = 0 Then _strip.Visible = False
+        _view.Visible = _photos.Count > 0
         _canvas.Locked = Busy
         For Each b In _tools.Values : b.Enabled = has AndAlso Not Busy : Next
         _left.Enabled = has AndAlso Not Busy : _right.Enabled = has AndAlso Not Busy

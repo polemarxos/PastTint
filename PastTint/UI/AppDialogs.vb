@@ -27,10 +27,12 @@ Public Class SettingsDialog
         AddLabel(Lang.T("Χώρος στον δίσκο", "Disk space"), 24, 186, 170, 24, False, 9.5F, True)
         Dim tools = Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length)
         AddLabel(Lang.T($"Μοντέλα και εργαλεία: {Fmt.Bytes(tools)}", $"Models and tools: {Fmt.Bytes(tools)}"), 200, 187, 336, 24, True, 9)
-        Dim open As New Btn(Lang.T("Άνοιγμα φακέλου", "Open folder"), "folder") With {.Location = New Point(Dip(200), Dip(220))}
+        Dim open As New Btn(Lang.T("Άνοιγμα φακέλου", "Open folder"), "folder") With {.Top = Dip(220)}
         AddHandler open.Click, Sub() Shell_.Open(Paths.BaseDir)
         Body.Controls.Add(open)
-        Dim logBtn As New Btn(Lang.T("Αρχείο καταγραφής", "Log file"), "info") With {.Location = New Point(open.Right + Dip(8), Dip(220))}
+        Dim logBtn As New Btn(Lang.T("Αρχείο καταγραφής", "Log file"), "info") With {.Top = Dip(220)}
+        logBtn.Left = Dip(536) - logBtn.Width
+        open.Left = logBtn.Left - Dip(8) - open.Width
         AddHandler logBtn.Click, Sub() If File.Exists(Log.FilePath) Then Shell_.Open(Log.FilePath)
         Body.Controls.Add(logBtn)
         AddLabel("PastTint " & GetType(SettingsDialog).Assembly.GetName().Version.ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 292, 512, 22, True, 9)

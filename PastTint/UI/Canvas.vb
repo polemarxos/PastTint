@@ -165,7 +165,7 @@ Public Class Canvas
     End Function
 
     Private Function Comparing() As Boolean
-        Return _compare AndAlso _work IsNot Nothing AndAlso _work.HasResult AndAlso Not _showOriginal AndAlso _tool <> Tool.Crop
+        Return _compare AndAlso _work IsNot Nothing AndAlso _work.HasResult AndAlso Not _showOriginal AndAlso _tool = Tool.Move
     End Function
 
     Private Sub Build(r As Rectangle)
@@ -175,8 +175,10 @@ Public Class Canvas
             _buf = New Integer(r.Width * r.Height - 1) {}
         End If
         Dim sc = _work.ResultScale
-        Dim split = If(_showOriginal, r.Width, If(Comparing(), SplitX() - r.X, 0))
-        _work.Render(_buf, r.Width, r.Height, (r.X - _ox) / _zoom * sc, (r.Y - _oy) / _zoom * sc, sc / _zoom, split, _tool = Tool.Repair OrElse _tool = Tool.Keep)
+        Dim marking = _tool = Tool.Repair OrElse _tool = Tool.Keep
+        ' damage is easier to see in the original
+        Dim split = If(_showOriginal OrElse marking, r.Width, If(Comparing(), SplitX() - r.X, 0))
+        _work.Render(_buf, r.Width, r.Height, (r.X - _ox) / _zoom * sc, (r.Y - _oy) / _zoom * sc, sc / _zoom, split, marking)
         Dim d = _bmp.LockBits(New Rectangle(0, 0, r.Width, r.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb)
         Marshal.Copy(_buf, 0, d.Scan0, _buf.Length)
         _bmp.UnlockBits(d)

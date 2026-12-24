@@ -173,35 +173,33 @@ Public Class PhotoList
 
     Protected Overrides Sub OnDrawItem(e As DrawItemEventArgs)
         If e.Index < 0 OrElse e.Index >= Items.Count OrElse e.Bounds.Width <= 0 OrElse e.Bounds.Height <= 0 Then Return
-        Using buf = BufferedGraphicsManager.Current.Allocate(e.Graphics, e.Bounds)
-            Dim g = buf.Graphics
-            Using back As New SolidBrush(BackColor)
-                g.FillRectangle(back, e.Bounds)
-            End Using
-            Dim p = DirectCast(Items(e.Index), Photo)
-            Dim r = New Rectangle(e.Bounds.X + Dip(8), e.Bounds.Y + Dip(2), e.Bounds.Width - Dip(16), e.Bounds.Height - Dip(4))
-            If e.Index = SelectedIndex Then Theme.Fill(g, r, Dip(8), Theme.AccentSoft)
-            Dim t = New Rectangle(r.X + Dip(6), r.Y + Dip(6), Dip(46), Dip(46))
-            If p.Thumb IsNot Nothing Then
-                Dim old = g.Save()
-                Using path = Theme.Round(t, Dip(6)) : g.SetClip(path) : End Using
-                g.DrawImage(p.Thumb, t)
-                g.Restore(old)
-            Else
-                Theme.Fill(g, t, Dip(6), Theme.Raised)
-                Icons.Draw(g, "photo", Rectangle.Inflate(t, -Dip(12), -Dip(12)), Theme.Dim_)
-            End If
-            Dim x = t.Right + Dip(10), w = r.Right - Dip(8) - x
-            Theme.Text(g, p.Name, Theme.F(9.5F, True), New Rectangle(x, r.Y + Dip(9), w, Dip(20)), Theme.Ink, LeftText)
-            Dim s = "", c = Theme.Dim_
-            Select Case p.State
-                Case PhotoState.Restored : s = Lang.T("Έτοιμη, όχι αποθηκευμένη", "Restored, not saved") : c = Theme.Mix(Theme.Accent, Theme.Ink, 0.3)
-                Case PhotoState.Saved : s = Lang.T("Αποθηκεύτηκε", "Saved")
-                Case PhotoState.Failed : s = Lang.T("Δεν άνοιξε", "Could not be opened") : c = Theme.Danger
-                Case Else : s = Lang.T("Πρωτότυπο", "Original")
-            End Select
-            Theme.Text(g, s, Theme.F(8.5F), New Rectangle(x, r.Y + Dip(30), w, Dip(18)), c, LeftText)
-            buf.Render(e.Graphics)
+        ' straight to the screen: in a buffer, text of every row but the first is drawn at the wrong height
+        Dim g = e.Graphics
+        Using back As New SolidBrush(BackColor)
+            g.FillRectangle(back, e.Bounds)
         End Using
+        Dim p = DirectCast(Items(e.Index), Photo)
+        Dim r = New Rectangle(e.Bounds.X + Dip(8), e.Bounds.Y + Dip(2), e.Bounds.Width - Dip(16), e.Bounds.Height - Dip(4))
+        If e.Index = SelectedIndex Then Theme.Fill(g, r, Dip(8), Theme.AccentSoft)
+        Dim t = New Rectangle(r.X + Dip(6), r.Y + Dip(6), Dip(46), Dip(46))
+        If p.Thumb IsNot Nothing Then
+            Dim old = g.Save()
+            Using path = Theme.Round(t, Dip(6)) : g.SetClip(path) : End Using
+            g.DrawImage(p.Thumb, t)
+            g.Restore(old)
+        Else
+            Theme.Fill(g, t, Dip(6), Theme.Raised)
+            Icons.Draw(g, "photo", Rectangle.Inflate(t, -Dip(12), -Dip(12)), Theme.Dim_)
+        End If
+        Dim x = t.Right + Dip(10), w = r.Right - Dip(8) - x
+        Theme.Text(g, p.Name, Theme.F(9.5F, True), New Rectangle(x, r.Y + Dip(9), w, Dip(20)), Theme.Ink, LeftText)
+        Dim s = "", c = Theme.Dim_
+        Select Case p.State
+            Case PhotoState.Restored : s = Lang.T("Έτοιμη, όχι αποθηκευμένη", "Restored, not saved") : c = Theme.Mix(Theme.Accent, Theme.Ink, 0.3)
+            Case PhotoState.Saved : s = Lang.T("Αποθηκεύτηκε", "Saved")
+            Case PhotoState.Failed : s = Lang.T("Δεν άνοιξε", "Could not be opened") : c = Theme.Danger
+            Case Else : s = Lang.T("Πρωτότυπο", "Original")
+        End Select
+        Theme.Text(g, s, Theme.F(8.5F), New Rectangle(x, r.Y + Dip(30), w, Dip(18)), c, LeftText)
     End Sub
 End Class
