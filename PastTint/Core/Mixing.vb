@@ -45,6 +45,8 @@ Public Module Mixing
 
     Public Structure Place
         Public Dx As Double, Dy As Double, Zoom As Double, Likeness As Double
+        ''' <summary>The likeness without moving anything.</summary>
+        Public Still As Double
     End Structure
 
     Private Function Grey(p As Pic, w As Integer, h As Integer) As Single()
@@ -62,6 +64,7 @@ Public Module Mixing
         Dim w = Math.Max(8, CInt(a.W * k)), h = Math.Max(8, CInt(a.H * k))
         Dim ga = Grey(a, w, h), gb = Grey(b, w, h)
         Dim best As New Place With {.Zoom = 1, .Likeness = Compare(ga, gb, w, h, 0, 0, 1)}
+        Dim still = best.Likeness
         Dim stepS = 2.0, stepZ = 0.02
         While stepS >= 0.12
             Dim better = False
@@ -73,7 +76,7 @@ Public Module Mixing
             Next
             If Not better Then stepS /= 2 : stepZ /= 2
         End While
-        best.Dx /= w : best.Dy /= w
+        best.Dx /= w : best.Dy /= w : best.Still = still
         Return best
     End Function
 

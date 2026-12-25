@@ -31,9 +31,9 @@ Public Module Redrawer
             Dim drawn = Png.Load(o)
             If drawn.W <> size.W OrElse drawn.H <> size.H Then drawn = drawn.Resize(size.W, size.H)
             Dim place = Mixing.Locate(input, drawn)
-            Log.Write($"Redrawn at {size.W} x {size.H}, seed {seed}: likeness {place.Likeness:0.000}, moved {place.Dx * size.W:0.0} / {place.Dy * size.W:0.0} px, zoom {place.Zoom:0.000}")
+            Log.Write($"Redrawn at {size.W} x {size.H}, seed {seed}: likeness {place.Still:0.000} to {place.Likeness:0.000}, moved {place.Dx * size.W:0.0} / {place.Dy * size.W:0.0} px, zoom {place.Zoom:0.000}")
             ' a very damaged photo says little about its exact place: then nothing is moved
-            If place.Likeness >= 0.6 Then drawn = Mixing.MoveBack(drawn, place)
+            If place.Likeness >= 0.6 AndAlso place.Likeness > place.Still + 0.005 Then drawn = Mixing.MoveBack(drawn, place)
             Return If(ownColours, Mixing.MatchColors(input, drawn), drawn)
         Finally
             Remove(folder)
