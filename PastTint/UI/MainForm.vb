@@ -19,7 +19,7 @@ Public Class MainForm
     Public Property Rebuild As Boolean
 
     Private ReadOnly _side As New Panel, _open As Btn, _settings As Btn, _list As New PhotoList, _card As New JobCard, _count As New Label, _allBox As New Panel, _all As Btn
-    Private ReadOnly _main As New Panel, _view As New Panel, _empty As New EmptyView, _canvas As New Canvas, _bar As New Panel, _strip As New Panel, _status As New Label
+    Private ReadOnly _main As New Panel, _view As New Panel, _empty As New EmptyView, _canvas As New Canvas, _bar As New Panel, _strip As New Panel, _status As New Label, _memory As New Label
     Private ReadOnly _tools As New Dictionary(Of Tool, Btn)
     Private ReadOnly _undo As Btn, _redo As Btn, _left As Btn, _right As Btn, _compare As Btn, _fit As Btn
     Private ReadOnly _size As New Slider, _swatches As New SwatchBar, _smart As Btn, _eraser As Btn, _hint As New Label, _autoCrop As Btn, _doCrop As Btn, _noCrop As Btn
@@ -27,6 +27,9 @@ Public Class MainForm
     Private ReadOnly _colour As StepCard, _sizes As StepCard, _note As New Label
     Private ReadOnly _scale As New Choice, _sat As New Slider, _warm As New Slider
     Private ReadOnly _tips As New ToolTip With {.InitialDelay = 500, .ReshowDelay = 100}
+
+    Private ReadOnly _memTimer As New System.Windows.Forms.Timer With {.Interval = 500}
+    Private _memBusy As Boolean, _peak As MemoryUse
 
     Public Sub New(settings As AppSettings, Optional photos As List(Of Photo) = Nothing)
         _set = settings
@@ -139,11 +142,18 @@ Public Class MainForm
         _status.Padding = New Padding(Dip(16), 0, Dip(8), 0)
         _status.UseMnemonic = False
         _status.AutoEllipsis = True
+        _memory.ForeColor = Theme.Dim_
+        _memory.Font = Theme.F(8.5F)
+        _memory.TextAlign = ContentAlignment.MiddleRight
+        _memory.Padding = New Padding(0, 0, Dip(12), 0)
+        _memory.UseMnemonic = False
+        _memory.AutoEllipsis = True
+        AddHandler _memTimer.Tick, Sub() ReadMemory()
         _empty.Dock = DockStyle.Fill
         _view.Dock = DockStyle.Fill
         _view.BackColor = Theme.Back
         _view.Visible = False
-        For Each c In New Control() {_bar, _strip, _canvas, _status}
+        For Each c In New Control() {_bar, _strip, _canvas, _status, _memory}
             c.Dock = DockStyle.None
             _view.Controls.Add(c)
         Next
@@ -491,8 +501,40 @@ Public Class MainForm
             _strip.SetBounds(0, y, w, _strip.Height)
             y = _strip.Bottom
         End If
-        _status.SetBounds(0, h - Dip(28), w, Dip(28))
+        ' the memory at the right, as wide as its text; the rest is for the status
+        Dim mw = If(_memory.Text = "", 0, Math.Min(w * 2 \ 3, TextRenderer.MeasureText(_memory.Text, _memory.Font).Width + Dip(20)))
+        _status.SetBounds(0, h - Dip(28), w - mw, Dip(28))
+        _memory.SetBounds(w - mw, h - Dip(28), mw, Dip(28))
         _canvas.SetBounds(0, y, w, h - Dip(28) - y)
+    End Sub
+
+    ''' <summary>Twice a second: what the PC uses now, and the most since the last restoration began.</summary>
+    Private Async Sub ReadMemory()
+        If _memBusy OrElse IsDisposed Then Return
+        _memBusy = True
+        Try
+            Dim peak = _peak
+            Dim now_ = Await Task.Run(Function() MemoryInfo.Now(Gpu.Best()))
+            If IsDisposed Then Return
+            If peak IsNot Nothing AndAlso peak Is _peak AndAlso _job IsNot Nothing Then peak.Raise(now_)
+            ' small windows: the highest values are only in the tip
+            Dim t = MemoryInfo.Summary(now_, If(_view.Width < Dip(860), Nothing, _peak))
+            If t = _memory.Text Then Return
+            _memory.Text = t
+            _tips.SetToolTip(_memory, Lang.T("Μνήμη που χρησιμοποιεί τώρα όλος ο υπολογιστής, όχι μόνο το PastTint.", "Memory that the whole PC uses now, not only PastTint.") &
+                If(_peak Is Nothing, "", vbCrLf & Lang.T("Το περισσότερο στην τελευταία αποκατάσταση: ", "The most during the last restoration: ") & MemoryInfo.Summary(_peak)))
+            LayoutView()
+        Catch ex As Exception
+            _memTimer.Stop()
+            Log.Write("Could not read the memory", ex)
+        Finally
+            _memBusy = False
+        End Try
+    End Sub
+
+    Protected Overrides Sub Dispose(disposing As Boolean)
+        If disposing Then _memTimer.Dispose()
+        MyBase.Dispose(disposing)
     End Sub
 
     Private Sub LayoutStrip()
@@ -618,6 +660,9 @@ Public Class MainForm
         _card.Title = p.Name : _card.Detail = Lang.T("Ξεκινά…", "Starting…") : _card.Fraction = 0 : _card.Waiting = waiting
         UpdateAll()
         Dim ok = False
+        Dim most As New MemoryUse
+        _peak = most
+        ReadMemory()
         Dim clock = Stopwatch.StartNew()
         Try
             ' the bar covers all steps; the order is the one of Work.Run
@@ -654,6 +699,7 @@ Public Class MainForm
             Log.Write("Restoring failed", ex)
             failed(ex)
         End Try
+        If most.RamTotal > 0 Then Log.Write("Most memory in use on the PC: " & MemoryInfo.Summary(most))
         If own Then
             _job.Dispose()
             _job = Nothing
@@ -853,6 +899,8 @@ Public Class MainForm
     Protected Overrides Async Sub OnShown(e As EventArgs)
         MyBase.OnShown(e)
         LoadThumbs()
+        ReadMemory()
+        _memTimer.Start()
         If Program.SelfTest IsNot Nothing Then Return
         If Paths.IsFallback Then Log.Write("The program folder is read-only, using " & Paths.BaseDir)
         Updater.RemoveOld()
@@ -957,6 +1005,11 @@ Public Class MainForm
 
     ' ---------- for the self-test ----------
 
+    Friend ReadOnly Property TestMemory As String
+        Get
+            Return _memory.Text
+        End Get
+    End Property
     Friend ReadOnly Property TestCanvas As Canvas
         Get
             Return _canvas

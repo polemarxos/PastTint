@@ -143,11 +143,13 @@ Public Class SdEngine
         End If
         Dim id = DrawModel, light = IsLight(id), kind = If(light, "light", "qwen")
         Dim lora = Asset.ById(kind & "lora").Target(), model_ = Asset.ById(id).Target()
+        Dim steps = If(light, "4", "8")
+        Log.Write($"Drawing {w} x {h} in {steps} steps: {model_}, LoRA {Path.GetFileName(lora)}")
         Dim args As New List(Of String) From {
             "--diffusion-model", model_, "--vae", Asset.ById(kind & "vae").Target(),
             "--llm", Asset.ById(kind & "llm").Target(), "--llm_vision", Asset.ById(kind & "vision").Target(),
             "--lora-model-dir", Path.GetDirectoryName(lora), "-p", text & $"<lora:{Path.GetFileNameWithoutExtension(lora)}:1>",
-            "--cfg-scale", "1", "--steps", If(light, "4", "8"), "--sampling-method", "euler",
+            "--cfg-scale", "1", "--steps", steps, "--sampling-method", "euler",
             "-W", w.ToString(), "-H", h.ToString(), "--seed", seed.ToString(), "-r", input}
         If Not light Then args.AddRange({"--flow-shift", "3"})
         If Not OnGpu Then

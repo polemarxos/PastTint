@@ -151,6 +151,22 @@ Public Class LogicTests
     End Sub
 End Class
 
+Public Class MemoryTests
+    <Fact>
+    Public Sub Memory_line_and_highest_values()
+        Const Gb As Long = 1L << 30
+        Dim most As New MemoryUse
+        most.Raise(New MemoryUse With {.Vram = 14 * Gb, .VramTotal = 16 * Gb, .Ram = 20 * Gb, .RamTotal = 32 * Gb})
+        most.Raise(New MemoryUse With {.Vram = 3 * Gb, .VramTotal = 16 * Gb, .Ram = 27 * Gb, .RamTotal = 32 * Gb})
+        Dim now_ As New MemoryUse With {.Vram = 3 * Gb, .VramTotal = 16 * Gb, .Ram = 21 * Gb, .RamTotal = 32 * Gb}
+        Dim dot = Globalization.NumberFormatInfo.CurrentInfo.NumberDecimalSeparator
+        Assert.Equal("VRAM 3.0 / 16 GB (max 14.0)  ·  RAM 21.0 / 32 GB (max 27.0)", MemoryInfo.Summary(now_, most).Replace(dot, "."))
+        Assert.Equal("RAM 21.0 / 32 GB", MemoryInfo.Summary(New MemoryUse With {.Ram = 21 * Gb, .RamTotal = 32 * Gb}).Replace(dot, "."))
+        Assert.Equal("", MemoryInfo.Summary(New MemoryUse))
+        Assert.Equal("luid_0x00000000_0x0000D3F2", MemoryInfo.LuidName(0, &HD3F2UI))
+    End Sub
+End Class
+
 Public Class EngineTests
 
     Private Shared Function Card(name As String, gb As Double) As GpuInfo

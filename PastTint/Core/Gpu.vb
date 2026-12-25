@@ -4,6 +4,8 @@ Public Class GpuInfo
     Public Property Index As Integer
     Public Property Name As String
     Public Property VramBytes As Long
+    ''' <summary>The name of the card in the counters of Windows.</summary>
+    Public Property Luid As String = ""
 
     Public ReadOnly Property VramGb As Double
         Get
@@ -59,7 +61,7 @@ Public Module Gpu
                         If Method(Of GetDesc1Fn)(ad, 10)(ad, d) >= 0 Then
                             ' flag 2 = software adapter (Microsoft Basic Render Driver)
                             If (d.Flags And 2UI) = 0 AndAlso d.VendorId <> &H1414UI Then
-                                res.Add(New GpuInfo With {.Index = i, .Name = d.Description.Trim(), .VramBytes = CLng(d.DedicatedVideo.ToUInt64())})
+                                res.Add(New GpuInfo With {.Index = i, .Name = d.Description.Trim(), .VramBytes = CLng(d.DedicatedVideo.ToUInt64()), .Luid = MemoryInfo.LuidName(d.LuidHigh, d.LuidLow)})
                             End If
                         End If
                     Finally

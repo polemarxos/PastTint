@@ -138,10 +138,14 @@ Public Module Tester
         Dim settings As New AppSettings With {.WindowW = Dip(1360), .WindowH = Dip(840)}
         Using f As New MainForm(settings)
             f.Show()
+            MemoryInfo.Pretend = Nothing
             Shot(f, tag & "-0-empty")
             f.AddFiles(photos)
             Say(f.Photos.Count = photos.Length, $"{f.Photos.Count} photos opened")
             Wait(3000)
+            Say(f.TestMemory.Contains("RAM "), "memory: " & f.TestMemory)
+            ' GitHub's PCs have no card: values for the pictures
+            MemoryInfo.Pretend = New MemoryUse With {.Vram = 15247000000, .VramTotal = 16700000000, .Ram = 28450000000, .RamTotal = 34000000000}
             Shot(f, tag & "-1-original")
             For i = 0 To If(full, f.Photos.Count - 1, 0)
                 f.TestSelect(i)
