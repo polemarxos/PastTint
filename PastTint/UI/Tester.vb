@@ -57,12 +57,12 @@ Public Module Tester
     ''' </summary>
     Private Sub RealRun(photos As String)
         SdEngine.Forced = "qwen2"
-        Redrawer.TestPixels = 416 * 416
+        Redrawer.TestPixels = 544 * 544
         Dim get_ = Sub(ids As String())
                        Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
                        Say(Asset.Missing(ids).Count = 0, "downloaded: " & String.Join(", ", ids))
                    End Sub
-        get_(SdEngine.Needs(Nothing, False))
+        get_(SdEngine.Needs(Nothing, True))
         Dim file_ = Path.Combine(photos, "officers.jpg")
         Dim w As New Work(PhotoFiles.Load(file_).Crop(60, 150, 640, 640), New Recipe)
         w.Recipe.Scale = 1
@@ -75,7 +75,6 @@ Public Module Tester
         Dim mind = Path.Combine(_out, "LocalMind")
         If Not Directory.Exists(mind) Then Return
         ' SeedVR2 3B lies in LocalMind: it must be found there and not be downloaded again
-        get_({"seed3b", "seedvae"})
         Dim store = Path.Combine(mind, "Models", "Images")
         Directory.CreateDirectory(store)
         For Each id In {"seed3b", "seedvae"} : File.Move(Asset.ById(id).Target(), Path.Combine(store, "other-name-" & id & ".safetensors")) : Next
