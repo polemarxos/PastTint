@@ -599,6 +599,26 @@ Public Class MainForm
 
     ' ---------- running ----------
 
+    ''' <summary>True after the user chose to do without SeedVR2; asked again the next time PastTint starts.</summary>
+    Private _small As Boolean
+
+    ''' <summary>The card for SeedVR2, or Nothing without it.</summary>
+    Private Function SeedCard(g As GpuInfo) As GpuInfo
+        Return If(_small, Nothing, g)
+    End Function
+
+    ''' <summary>SeedVR2 is a large download: whoever does not want it can go on with the small models. False = cancelled.</summary>
+    Private Function SeedDecided(g As GpuInfo, recipes As IEnumerable(Of Recipe)) As Boolean
+        If _small OrElse Not recipes.Any(Function(r) r.UsesUpscaler) Then Return True
+        Dim missing = Asset.Missing(SdEngine.Needs(g))
+        If missing.Count = 0 Then Return True
+        Dim size = Fmt.Bytes(missing.Sum(Function(x) x.Size))
+        Dim a = MsgDialog.Ask3(Me, Lang.T("Λήψη του SeedVR2;", "Download SeedVR2?"), Lang.T($"Καθαρίζει και μεγεθύνει πολύ καλύτερα, αλλά είναι μεγάλο: {size}, μία φορά. Αν έχεις το LocalMind, δείξε τον φάκελό του στις ρυθμίσεις για να μην κατέβει ξανά.", $"It cleans and enlarges much better, but it is large: {size}, once. If you have LocalMind, choose its folder in the settings so that it is not downloaded again."),
+                               Lang.T("Χωρίς αυτό", "Without it"), Lang.T("Λήψη", "Download"))
+        If a = DialogResult.Retry Then _small = True
+        Return a = DialogResult.OK OrElse a = DialogResult.Retry
+    End Function
+
     Private Function Prepared(needs As IEnumerable(Of String)) As Boolean
         Return DownloadDialog.Ensure(Me, needs.Distinct().ToArray(), Lang.T("Η αποκατάσταση χρειάζεται μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου, χωρίς internet.", "Restoring needs AI models. They are downloaded once; after that everything runs on your computer, without internet."))
     End Function
@@ -607,7 +627,8 @@ Public Class MainForm
         Dim p = _photo
         If p Is Nothing OrElse p.Work Is Nothing OrElse Busy Then Return
         Dim g = Gpu.Choose(_set.Device)
-        Dim needs = p.Work.Recipe.Needs(g IsNot Nothing).ToList()
+        If Not SeedDecided(g, {p.Work.Recipe}) Then Return
+        Dim needs = p.Work.Recipe.Needs(SeedCard(g)).ToList()
         If p.Work.Marks IsNot Nothing Then needs.Add("lama")
         If Not Prepared(needs) Then Return
         SetTool(Tool.Move)
@@ -628,6 +649,9 @@ Public Class MainForm
         _idle.Stop()
         If _nets IsNot Nothing AndAlso _nets.GpuIndex <> index Then FreeNets()
         If _nets Is Nothing Then _nets = New Nets(index, g IsNot Nothing AndAlso g.VramGb >= 9)
+        ' looked up every time: LocalMind may have been updated or removed
+        _nets.Seed = New SdEngine(SeedCard(g))
+        _nets.Note = ""
         Return _nets
     End Function
 
@@ -671,7 +695,7 @@ Public Class MainForm
             p.State = PhotoState.Restored
             Log.Write($"Restored {p.Work.Source.W} x {p.Work.Source.H} in {clock.Elapsed.TotalSeconds:0.0} s on " & If(g Is Nothing, "the processor", g.Name) & ": " & String.Join(", ", times))
             Dim slow = If(g Is Nothing, {}, Nets.FailedTitles())
-            _took(p) = $" · {clock.Elapsed.TotalSeconds:0.0} " & Lang.T("δευτ. σε ", "s on ") & If(g Is Nothing, Lang.T("επεξεργαστή", "the processor"), g.Name) & If(slow.Length = 0, "", Lang.T(" (στον επεξεργαστή: ", " (on the processor: ") & String.Join(", ", slow) & ")")
+            _took(p) = $" · {clock.Elapsed.TotalSeconds:0.0} " & Lang.T("δευτ. σε ", "s on ") & If(g Is Nothing, Lang.T("επεξεργαστή", "the processor"), g.Name) & If(slow.Length = 0, "", Lang.T(" (στον επεξεργαστή: ", " (on the processor: ") & String.Join(", ", slow) & ")") & If(n.Note = "", "", " (" & n.Note & ")")
         Catch ex As OperationCanceledException
         Catch ex As Exception
             Log.Write("Restoring failed", ex)
@@ -703,7 +727,8 @@ Public Class MainForm
             folder = d.Folder
         End Using
         Dim g = Gpu.Choose(_set.Device)
-        Dim needs = todo.SelectMany(Function(p) If(p.Work Is Nothing, _set.Recipe, p.Work.Recipe).Needs(g IsNot Nothing)).ToList()
+        If Not SeedDecided(g, todo.Select(Function(p) If(p.Work Is Nothing, _set.Recipe, p.Work.Recipe))) Then Return
+        Dim needs = todo.SelectMany(Function(p) If(p.Work Is Nothing, _set.Recipe, p.Work.Recipe).Needs(SeedCard(g))).ToList()
         If todo.Any(Function(p) p.Work?.Marks IsNot Nothing) Then needs.Add("lama")
         If Not Prepared(needs) Then Return
         Await BatchAsync(todo, folder, g, True)

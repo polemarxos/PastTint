@@ -3,7 +3,7 @@ Imports System.Threading
 Imports Xunit
 
 Public Class PictureTests
-    Private Shared Function Gradient(w As Integer, h As Integer) As Pic
+    Friend Shared Function Gradient(w As Integer, h As Integer) As Pic
         Dim p As New Pic(w, h)
         For y = 0 To h - 1
             For x = 0 To w - 1
@@ -14,7 +14,7 @@ Public Class PictureTests
         Return p
     End Function
 
-    Private Shared Function Plain(w As Integer, h As Integer, v As Byte) As Pic
+    Friend Shared Function Plain(w As Integer, h As Integer, v As Byte) As Pic
         Dim p As New Pic(w, h)
         Array.Fill(p.D, v)
         Return p
@@ -192,7 +192,7 @@ Public Class LogicTests
     <Fact>
     Public Sub Every_need_is_a_known_file()
         For Each m In Recipe.ColorModels
-            For Each gpu In {True, False}
+            For Each gpu In {Nothing, New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}, New GpuInfo With {.Name = "AMD Radeon", .VramBytes = 8L << 30}}
                 For Each id In New Recipe With {.ColorModel = m}.Needs(gpu)
                     Dim a = Asset.ById(id)
                     Assert.Equal(64, a.Sha256.Length) : Assert.StartsWith("https://", a.Url)
@@ -235,17 +235,93 @@ End Class
 ''' <summary>Real networks on a real photo. Only where the folder in PASTTINT_MODELS has the model files.</summary>
 Public Class NetworkTests
     <Fact>
+    Public Sub The_model_follows_the_memory_of_the_card()
+        Assert.Equal("seed7b", SdEngine.ModelFor(15.9)) : Assert.Equal("seed7b", SdEngine.ModelFor(11.8))
+        Assert.Equal("seed3b", SdEngine.ModelFor(8)) : Assert.Equal("", SdEngine.ModelFor(2)) : Assert.Equal("", SdEngine.ModelFor(0))
+        Assert.DoesNotContain("seedvae", New Recipe().Needs(Nothing))
+        Assert.Contains("sd-vulkan", New Recipe().Needs(New GpuInfo With {.Name = "AMD Radeon", .VramBytes = 8L << 30}))
+        For Each c In {("NVIDIA GeForce RTX 5070 Ti", 581.57, "cuda13"), ("NVIDIA GeForce RTX 5070 Ti", 572.1, "cuda12"), ("NVIDIA GeForce RTX 4080", 581.57, "cuda12"), ("Quadro RTX 5000", 581.57, "cuda12")}
+            Assert.Equal(c.Item3, LocalMindEngine.KindFor(c.Item1, c.Item2))
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Models_and_engine_of_LocalMind_are_used()
+        Dim old = Paths.BaseDir, dir = Directory.CreateTempSubdirectory("pt-").FullName
+        Try
+            Paths.BaseDir = Path.Combine(dir, "PastTint")
+            Dim mind = Path.Combine(dir, "LocalMind"), models = Path.Combine(dir, "elsewhere", "Images"), engine = Path.Combine(mind, "Engine", "sd", "cuda13")
+            For Each d In {Path.Combine(mind, "Data"), models, engine} : Directory.CreateDirectory(d) : Next
+            File.WriteAllText(Path.Combine(mind, "Data", "settings.json"), "{""ModelsFolder"": """ & Path.GetDirectoryName(models).Replace("\", "\\") & """}")
+            Dim a = Asset.ById("seed7b"), file_ = Path.Combine(models, "another name.safetensors")
+            ' LocalMind made this file longer and noted its first size
+            File.WriteAllText(file_, "x") : File.WriteAllText(file_ & ".lmfix", a.Size.ToString())
+            Dim exe = Path.Combine(engine, If(OperatingSystem.IsWindows(), "sd-cli.exe", "sd-cli"))
+            File.WriteAllText(exe, "") : File.WriteAllText(Path.Combine(engine, "cudart64_13.dll"), "")
+            File.WriteAllText(Path.Combine(engine, "version.txt"), "engines-cuda13/sd-master-1310-abcdef1-bin-win-cuda13-x64.zip")
+            Assert.False(a.IsInstalled())
+            LocalMindModels.Folder = mind
+            Assert.True(a.IsInstalled()) : Assert.Equal(file_, a.Target())
+            Dim e As New SdEngine(New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30})
+            Assert.Equal("cuda13", e.Shared_.Flavor) : Assert.Empty(e.Assets())
+            Assert.Null(New SdEngine(New GpuInfo With {.Name = "NVIDIA GeForce RTX 3060", .VramBytes = 12L << 30}).Shared_)
+            e.Shared_.MarkFailed()
+            Assert.Equal({"sd-cuda", "sd-cudart"}, New SdEngine(New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}).Assets())
+        Finally
+            LocalMindModels.Folder = ""
+            Paths.BaseDir = old
+            Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Png_files_come_back_the_same()
+        Dim p = PictureTests.Gradient(37, 23), f = Path.GetTempFileName()
+        For i = 0 To p.D.Length - 1 Step 7 : p.D(i) = CByte(i Mod 251) : Next
+        Png.Save(p, f)
+        Assert.Equal(p.D, Png.Load(f).D)
+        File.Delete(f)
+        Dim real = Environment.GetEnvironmentVariable("PASTTINT_PNG")          ' one written by the engine, and the same as ppm
+        If Not String.IsNullOrEmpty(real) Then Assert.Equal(ReadPpm(real & ".ppm").D, Png.Load(real).D)
+    End Sub
+
+    <Fact>
+    Public Sub A_curve_can_be_undone()
+        Dim curve(255) As Byte
+        For v = 0 To 255 : curve(v) = CByte(Math.Clamp((v - 40) * 255 \ 120, 0, 255)) : Next
+        Dim back = SeedCleaner.Inverse(curve)
+        For v = 41 To 159 : Assert.InRange(back(curve(v)), v - 0.6F, v + 0.6F) : Next
+        For v = 1 To 255 : Assert.True(back(v) >= back(v - 1)) : Next
+    End Sub
+
+    <Fact>
+    Public Sub Brightness_comes_back_and_what_changed_is_taken_from_the_true_picture()
+        Dim t = PictureTests.Gradient(300, 200), y = PictureTests.Gradient(300, 200)
+        For i = 0 To y.D.Length - 1 : y.D(i) = CByte(Math.Min(255, y.D(i) * 0.7 + 60)) : Next
+        Dim m = SeedCleaner.MatchTones(t, y, True)
+        For Each i In {30000, 90150, 150300} : Assert.InRange(CInt(m.D(i)), t.D(i) - 5, t.D(i) + 5) : Next
+        ' a dark spot (a moustache) that is missing in the cleaned picture
+        Dim real = PictureTests.Plain(300, 200, 180), clean = PictureTests.Plain(300, 200, 184)
+        For yy = 90 To 109 : For xx = 100 To 139 : For c = 0 To 2 : real.D((yy * 300 + xx) * 3 + c) = 60 : Next : Next : Next
+        SeedCleaner.KeepTrue(clean, real, 1, {New Face With {.X = 200, .Y = 40, .W = 40, .H = 50}}, 1)
+        Assert.Equal(60, CInt(clean.D((100 * 300 + 120) * 3)))
+        Assert.Equal(184, CInt(clean.D((20 * 300 + 20) * 3)))
+        Assert.Equal(180, CInt(clean.D((65 * 300 + 220) * 3)))
+    End Sub
+
+    <Fact>
     Public Sub Whole_run()
         Dim folder = Environment.GetEnvironmentVariable("PASTTINT_MODELS")
         If String.IsNullOrEmpty(folder) Then Return
         Paths.BaseDir = folder
+        If Environment.GetEnvironmentVariable("PASTTINT_SEED") = "1" Then SdEngine.Forced = "seed3b"
         Dim inp = Environment.GetEnvironmentVariable("PASTTINT_IN"), out = Environment.GetEnvironmentVariable("PASTTINT_OUT")
         For Each f In Directory.GetFiles(inp, "*.ppm").OrderBy(Function(x) x)
             Dim w As New Work(ReadPpm(f), New Recipe With {.Scale = CInt(If(Environment.GetEnvironmentVariable("PASTTINT_SCALE"), "1"))})
             Dim part = w.Source.InnerPart()
             w.Crop(part.X, part.Y, part.W, part.H)
             Dim clock = Stopwatch.StartNew(), last = "", log_ = New List(Of String)
-            Using n As New Nets(-1)
+            Using n As New Nets(-1) With {.Seed = If(Environment.GetEnvironmentVariable("PASTTINT_SEED") = "1", New SdEngine(Nothing), Nothing)}
                 w.Run(n, Sub(r)
                              If r.Text <> last Then log_.Add($"{clock.Elapsed.TotalSeconds:0.0} {r.Text}") : last = r.Text
                          End Sub, CancellationToken.None)

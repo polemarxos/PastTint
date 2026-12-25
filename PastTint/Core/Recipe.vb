@@ -42,13 +42,13 @@ Public Class Recipe
         End Get
     End Property
 
-    ''' <summary>The files this recipe needs. The large upscaler is only practical on a graphics card.</summary>
-    Public Function Needs(onGpu As Boolean) As String()
+    ''' <summary>The files this recipe needs. SeedVR2 is only practical on a graphics card; the small network helps it and stands in for it.</summary>
+    Public Function Needs(gpu As GpuInfo) As String()
         Dim l As New List(Of String) From {"onnxruntime", "directml"}
         If Repair Then l.AddRange({"scratch", "lama", "yunet"})
-        If UsesUpscaler Then l.Add(If(onGpu, "x4plus", "x4fast"))
+        If UsesUpscaler Then l.AddRange({"x4fast", "yunet"}.Concat(SdEngine.Needs(gpu)))
         If Faces Then l.AddRange({"yunet", "gfpgan"})
         If Colorize Then l.Add(ColorModel)
-        Return l.ToArray()
+        Return l.Distinct().ToArray()
     End Function
 End Class

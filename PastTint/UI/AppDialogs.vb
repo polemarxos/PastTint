@@ -6,10 +6,12 @@ Public Class SettingsDialog
     Inherits DialogBase
 
     Private ReadOnly _lang As New Choice, _theme As New Choice, _device As New Choice
+    Private ReadOnly _mind As Label
+    Private _folder As String
     Private ReadOnly _set As AppSettings
 
     Public Sub New(settings As AppSettings)
-        MyBase.New(Lang.T("Ρυθμίσεις", "Settings"), 560, 400)
+        MyBase.New(Lang.T("Ρυθμίσεις", "Settings"), 560, 480)
         _set = settings
         Row(20, Lang.T("Συσκευή", "Device"), _device)
         _device.Add("auto", Lang.T("Αυτόματα (προτείνεται)", "Automatic (recommended)"))
@@ -24,20 +26,51 @@ Public Class SettingsDialog
         Row(124, Lang.T("Εμφάνιση", "Appearance"), _theme)
         _theme.Add("dark", Lang.T("Σκούρα", "Dark")) : _theme.Add("light", Lang.T("Φωτεινή", "Light"))
         _theme.Value = If(settings.Dark, "dark", "light")
-        AddLabel(Lang.T("Χώρος στον δίσκο", "Disk space"), 24, 186, 170, 24, False, 9.5F, True)
+        _folder = LocalMindModels.Folder
+        AddLabel("LocalMind", 24, 183, 170, 24, False, 9.5F, True)
+        _mind = AddLabel("", 200, 184, 200, 22, True, 9)
+        _mind.AutoEllipsis = True
+        Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(176)}
+        pick.Left = Dip(536) - pick.Width
+        _mind.Width = pick.Left - Dip(210)
+        AddHandler pick.Click, Sub() ChooseMind()
+        Body.Controls.Add(pick)
+        AddLabel(Lang.T("Μοντέλα και μηχανή AI που έχει ήδη το LocalMind χρησιμοποιούνται από εκεί.", "Models and the AI engine that LocalMind already has are used from there."), 200, 214, 336, 40, True, 8.5F)
+        ShowMind()
+        AddLabel(Lang.T("Χώρος στον δίσκο", "Disk space"), 24, 266, 170, 24, False, 9.5F, True)
         Dim tools = Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length)
-        AddLabel(Lang.T($"Μοντέλα και εργαλεία: {Fmt.Bytes(tools)}", $"Models and tools: {Fmt.Bytes(tools)}"), 200, 187, 336, 24, True, 9)
-        Dim open As New Btn(Lang.T("Άνοιγμα φακέλου", "Open folder"), "folder") With {.Top = Dip(220)}
+        AddLabel(Lang.T($"Μοντέλα και εργαλεία: {Fmt.Bytes(tools)}", $"Models and tools: {Fmt.Bytes(tools)}"), 200, 267, 336, 24, True, 9)
+        Dim open As New Btn(Lang.T("Άνοιγμα φακέλου", "Open folder"), "folder") With {.Top = Dip(300)}
         AddHandler open.Click, Sub() Shell_.Open(Paths.BaseDir)
         Body.Controls.Add(open)
-        Dim logBtn As New Btn(Lang.T("Αρχείο καταγραφής", "Log file"), "info") With {.Top = Dip(220)}
+        Dim logBtn As New Btn(Lang.T("Αρχείο καταγραφής", "Log file"), "info") With {.Top = Dip(300)}
         logBtn.Left = Dip(536) - logBtn.Width
         open.Left = logBtn.Left - Dip(8) - open.Width
         AddHandler logBtn.Click, Sub() If File.Exists(Log.FilePath) Then Shell_.Open(Log.FilePath)
         Body.Controls.Add(logBtn)
-        AddLabel("PastTint " & GetType(SettingsDialog).Assembly.GetName().Version.ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 292, 512, 22, True, 9)
+        AddLabel("PastTint " & GetType(SettingsDialog).Assembly.GetName().Version.ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 372, 512, 22, True, 9)
         AddButton(Lang.T("Αποθήκευση", "Save"), Look.Primary, DialogResult.OK)
         AddButton(Lang.T("Άκυρο", "Cancel"), Look.Normal, DialogResult.Cancel)
+    End Sub
+
+    Private Sub ShowMind()
+        Dim r = If(_folder <> "", LocalMindModels.RootsOf(_folder), LocalMindModels.Roots())
+        Dim engine = LocalMindEngine.Find(Gpu.Choose(_device.Value))
+        _mind.Text = If(r.Count = 0, Lang.T("Δεν βρέθηκε", "Not found"), If(engine Is Nothing, "", engine.Title & " · ") & r(0))
+    End Sub
+
+    Private Sub ChooseMind()
+        Using d As New FolderBrowserDialog With {.UseDescriptionForTitle = True, .Description = Lang.T("Ο φάκελος του LocalMind ή ο φάκελος με τα μοντέλα του", "LocalMind's folder, or the folder with its models")}
+            Dim now = LocalMindModels.Roots().FirstOrDefault()
+            If now IsNot Nothing Then d.InitialDirectory = now
+            If d.ShowDialog(Me) <> DialogResult.OK Then Return
+            If LocalMindModels.RootsOf(d.SelectedPath).Count > 0 OrElse Directory.Exists(Path.Combine(d.SelectedPath, "Engine")) Then
+                _folder = d.SelectedPath
+                ShowMind()
+                Return
+            End If
+        End Using
+        MsgDialog.Info(Me, Lang.T("Δεν βρέθηκαν μοντέλα εκεί", "No models were found there"), Lang.T("Διάλεξε τον φάκελο που περιέχει το LocalMind.exe ή τον φάκελο όπου αποθηκεύει τα μοντέλα του.", "Choose the folder that contains LocalMind.exe, or the folder where it stores its models."))
     End Sub
 
     Private Sub Row(y As Integer, caption As String, c As Choice)
@@ -52,6 +85,8 @@ Public Class SettingsDialog
         _set.Device = _device.Value
         _set.Language = _lang.Value
         _set.Dark = _theme.Value = "dark"
+        _set.LocalMindFolder = _folder
+        LocalMindModels.Folder = _folder
         _set.Save()
         Return rebuild
     End Function

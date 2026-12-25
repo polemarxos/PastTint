@@ -20,18 +20,27 @@ Public Class Asset
     Public Property Extract As Dictionary(Of String, String)
     Public Property FileName As String
 
+    ''' <summary>LocalMind may already have this file.</summary>
+    Public Property InLocalMind As Boolean
+    ''' <summary>A zip whose files all go into the folder.</summary>
+    Public Property UnpackAll As Boolean
+
     Public Function Target() As String
-        Return Path.Combine(Paths.Tools, Folder, If(FileName, Extract.Values.First()))
+        Dim own = Path.Combine(Paths.Tools, Folder, If(FileName, If(Extract Is Nothing, "", Extract.Values.First())))
+        If InLocalMind AndAlso Not File.Exists(own) Then Return If(LocalMindModels.Find(Me), own)
+        Return own
     End Function
 
     Public Function IsInstalled() As Boolean
         Dim dir = Path.Combine(Paths.Tools, Folder)
-        If Extract Is Nothing Then
+        If Extract Is Nothing AndAlso Not UnpackAll Then
             Dim f As New FileInfo(Path.Combine(dir, FileName))
-            Return f.Exists AndAlso f.Length = Size
+            If f.Exists AndAlso f.Length = Size Then Return True
+            Return InLocalMind AndAlso LocalMindModels.Find(Me) IsNot Nothing
         End If
         Dim marker = Path.Combine(dir, Id & ".ok")
-        Return Extract.Values.All(Function(v) File.Exists(Path.Combine(dir, v))) AndAlso File.Exists(marker) AndAlso File.ReadAllText(marker).Trim() = Sha256
+        If Not File.Exists(marker) OrElse File.ReadAllText(marker).Trim() <> Sha256 Then Return False
+        Return UnpackAll OrElse Extract.Values.All(Function(v) File.Exists(Path.Combine(dir, v)))
     End Function
 
     Private Const Hf As String = "https://huggingface.co/"
@@ -58,9 +67,15 @@ Public Class Asset
         New Asset With {.Id = "gfpgan", .Title = "GFPGAN 1.4", .Folder = "models", .FileName = "gfpgan.onnx", .Size = 340256686,
             .Url = Hf & "neurobytemind/GFPGANv1.4.onnx/resolve/e3fd467e3a83420614abb9bf0b1c2c3addd359bc/GFPGANv1.4.onnx",
             .Sha256 = "cd7311b8d9e13cdb1e208b12363182da58c7bf45e26d1aa67bbeac4751aae92e"},
-        New Asset With {.Id = "x4plus", .Title = "Real-ESRGAN x4plus", .Folder = "models", .FileName = "realesrgan_x4plus.onnx", .Size = 67051616,
-            .Url = Hf & "SceneWorks/real-esrgan-onnx/resolve/09f741bac80a246b407da3ee902bf5f3291b602f/real_esrgan_x4.onnx",
-            .Sha256 = "5c586662929cbc686c1a5c38d9c060dbdb4ea5863a1f7672b8c0761e6b89c033"},
+        New Asset With {.Id = "seed7b", .Title = "SeedVR2 7B Sharp", .Folder = "models", .FileName = "seedvr2_7b_sharp_int8_convrot.safetensors", .Size = 8334897976, .InLocalMind = True,
+            .Url = Hf & "Comfy-Org/SeedVR2/resolve/a31b4bb015e3c4c5e0f518cfbe071c808e3929ce/diffusion_models/seedvr2_7b_sharp_int8_convrot.safetensors",
+            .Sha256 = "db48be2f1cc7e36b01a2aa529810f5d9c6a971edd29be225cf1b0eb18d51c366"},
+        New Asset With {.Id = "seed3b", .Title = "SeedVR2 3B", .Folder = "models", .FileName = "seedvr2_3b_int8_convrot.safetensors", .Size = 3458259704, .InLocalMind = True,
+            .Url = Hf & "Comfy-Org/SeedVR2/resolve/a31b4bb015e3c4c5e0f518cfbe071c808e3929ce/diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+            .Sha256 = "c3dec8bcc5916843a8a858572970597462e1f2dc598d6dfd818f6cd40f53a157"},
+        New Asset With {.Id = "seedvae", .Title = "SeedVR2 VAE", .Folder = "models", .FileName = "seedvr2_ema_vae_fp16.safetensors", .Size = 501324814, .InLocalMind = True,
+            .Url = Hf & "Comfy-Org/SeedVR2/resolve/a31b4bb015e3c4c5e0f518cfbe071c808e3929ce/vae/seedvr2_ema_vae_fp16.safetensors",
+            .Sha256 = "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1"},
         New Asset With {.Id = "x4fast", .Title = "Real-ESRGAN x4v3", .Folder = "models", .FileName = "realesr_general_x4v3.onnx", .Size = 4871181,
             .Url = Hf & "Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx",
             .Sha256 = "09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4"},
@@ -75,7 +90,8 @@ Public Class Asset
             .Sha256 = "57976ad3000f7028a63b0cdef433a369e8dadbaee93af48db510923e1d83c808"},
         New Asset With {.Id = "light", .Title = "DDColor (light)", .Folder = "models", .FileName = "ddcolor_light.onnx", .Size = 122952682,
             .Url = Hf & "irhamtri/ddcolor-onnx/resolve/69aab83e33f971e8683940681d307b9c71078911/ddcolor-tiny-512-mixed.onnx",
-            .Sha256 = "9b1cdc6b006d8802433349f7eebe16ac2a3f86f52d050d6ca5d8abd91c1b1a60"}}
+            .Sha256 = "9b1cdc6b006d8802433349f7eebe16ac2a3f86f52d050d6ca5d8abd91c1b1a60"}
+    }.Concat(SdFiles.Packages).ToArray()
 
     Public Shared Function ById(id As String) As Asset
         Return All.First(Function(a) a.Id = id)
@@ -150,13 +166,13 @@ Public Module Downloader
         Catch
             Return
         End Try
-        Dim need = Math.Max(a.Size, 60L << 20) * If(a.Extract Is Nothing, 1, 3) - already + (100L << 20)
+        Dim need = Math.Max(a.Size, 60L << 20) * If(a.Extract Is Nothing AndAlso Not a.UnpackAll, 1, 3) - already + (100L << 20)
         If free < need Then Throw New IOException(Lang.T($"Δεν υπάρχει αρκετός χώρος στον δίσκο: χρειάζονται {Fmt.Bytes(need)} και υπάρχουν {Fmt.Bytes(free)}.", $"Not enough disk space: {Fmt.Bytes(need)} needed, {Fmt.Bytes(free)} free."))
     End Sub
 
     Private Async Function DownloadAsync(a As Asset, part As String, progress As Action(Of DownloadProgress), ct As CancellationToken) As Task
         Dim have = If(File.Exists(part), New FileInfo(part).Length, 0L)
-        If a.Extract Is Nothing AndAlso have = a.Size Then Return
+        If a.Extract Is Nothing AndAlso Not a.UnpackAll AndAlso have = a.Size Then Return
         Using req As New HttpRequestMessage(HttpMethod.Get, a.Url)
             If have > 0 Then req.Headers.Range = New RangeHeaderValue(have, Nothing)
             Using resp = Await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(False)
@@ -197,6 +213,12 @@ Public Module Downloader
     End Function
 
     Private Sub Install(a As Asset, part As String, dir As String)
+        If a.UnpackAll Then
+            ZipFile.ExtractToDirectory(part, dir, True)
+            File.WriteAllText(Path.Combine(dir, a.Id & ".ok"), a.Sha256)
+            File.Delete(part)
+            Return
+        End If
         If a.Extract Is Nothing Then
             File.Move(part, Path.Combine(dir, a.FileName), True)
             Return

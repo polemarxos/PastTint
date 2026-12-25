@@ -20,6 +20,9 @@ Public Module Program
                                                 End Sub
         AddHandler AppDomain.CurrentDomain.UnhandledException, Sub(s, e) Log.Write("Unexpected error in the background", TryCast(e.ExceptionObject, Exception))
 
+        ' the engine is a program of its own and must not go on alone
+        AddHandler AppDomain.CurrentDomain.ProcessExit, Sub() SdEngine.StopAll()
+
         Dim i = Array.IndexOf(args, "--selftest")
         If i >= 0 AndAlso i + 2 < args.Length Then
             SelfTest = args(i + 1)
@@ -43,6 +46,8 @@ Public Module Program
                 Return 1
             End If
             Log.Write($"PastTint {Updater.Current().ToString(3)} on {Environment.OSVersion.VersionString}, {Environment.ProcessorCount} threads, " & String.Join(", ", Gpu.List().Select(Function(g) $"{g.Name} {g.VramGb:0.#} GB")))
+            LocalMindModels.Search()
+            LocalMindModels.Folder = settings.LocalMindFolder
             Dim files = args.Where(Function(a) File.Exists(a) OrElse Directory.Exists(a)).ToArray()
             Dim photos As List(Of Photo) = Nothing
             Do
@@ -59,6 +64,7 @@ Public Module Program
                 Lang.Greek = settings.Language <> "en"
                 Theme.Dark = settings.Dark
             Loop
+            SdEngine.StopAll()
             one.ReleaseMutex()
         End Using
         If RestartAfterExit Then Process.Start(New ProcessStartInfo(Environment.ProcessPath, "--updated") With {.UseShellExecute = False})?.Dispose()

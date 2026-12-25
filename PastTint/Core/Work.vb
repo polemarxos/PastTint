@@ -110,6 +110,7 @@ Public Class Work
             If r.UsesUpscaler Then
                 Dim t = If(r.Scale > 1, Lang.T("Καθαρισμός και μεγέθυνση", "Cleaning and enlarging"), Lang.T("Καθαρισμός", "Cleaning"))
                 say(t, 0)
+                nets.Note = ""
                 base_ = Upscaler.Run(nets, repaired_, r.Scale, r.Grain, Sub(f) say(t, f), ct)
             End If
             faced_ = Nothing
@@ -139,7 +140,7 @@ Public Class Work
         ' everything worked: show it
         SyncLock Me
             Repaired = repaired_ : Base = base_ : Faced = faced_ : Faces = faces_ : Ab = ab_
-            _repairKey = k.Repair : _baseKey = k.Base : _faceKey = k.Face
+            _repairKey = k.Repair : _baseKey = k.Base & If(nets.Note = "", "", "!") : _faceKey = k.Face
             If r.Colorize Then _abKey = k.Ab
             _run = r
             _toneKey = Nothing

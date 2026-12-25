@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Cleaning and enlarging with SeedVR2 instead of Real-ESRGAN: scratches, grain and blur go away much better in clothes, walls and sky. Faces, and every place where it would change what the photo shows, keep the careful cleaning.
+- PastTint picks the model for your graphics card: SeedVR2 7B from 11 GB of memory, 3B from 4 GB. Smaller cards and PCs without one keep the light cleaning. You can also go on without the large download.
+- If you have LocalMind, its models and its AI engine are used from its folder and not downloaded again. RTX 50 cards run its CUDA 13 engine. The folder can be chosen in the settings.
+
 ## 1.1.0
 
 - Much faster on a graphics card: the part that fills tears now runs there too, and the models stay loaded for the next photo.

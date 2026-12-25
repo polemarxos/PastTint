@@ -29,6 +29,11 @@ Public Class Nets
         Engines.UseOnnx()
     End Sub
 
+    ''' <summary>Runs SeedVR2; Nothing when it is not used.</summary>
+    Public Property Seed As SdEngine
+    ''' <summary>What the user should know about the last run, or empty.</summary>
+    Public Property Note As String = ""
+
     Public ReadOnly Property OnGpu As Boolean
         Get
             Return _gpu >= 0
@@ -50,7 +55,7 @@ Public Class Nets
 
     ''' <summary>Fixed sizes: DirectML prepares the whole network once instead of on every run.</summary>
     Private Shared ReadOnly Sizes As New Dictionary(Of String, (Name As String, Size As Long)()) From {
-        {"lama", {("batch", 1L)}}, {"x4plus", {("h", 256L), ("w", 256L)}}, {"x4fast", {("batch_size", 1L), ("height", 256L), ("width", 256L)}}}
+        {"lama", {("batch", 1L)}}, {"x4fast", {("batch_size", 1L), ("height", 256L), ("width", 256L)}}}
 
     Private Function Open(id As String, gpu As Boolean) As InferenceSession
         Dim hit As Loaded = Nothing
@@ -98,6 +103,11 @@ Public Class Nets
         End Using
         Return target
     End Function
+
+    ''' <summary>Gives the memory back; the networks load again when they are needed.</summary>
+    Public Sub Release()
+        CloseAll()
+    End Sub
 
     Private Sub CloseAll()
         For Each l In _open.Values : l.Session.Dispose() : Next

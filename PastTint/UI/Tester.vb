@@ -23,13 +23,23 @@ Public Module Tester
         Say(True, "graphics cards: " & String.Join(", ", Gpu.List().Select(Function(g) $"{g.Index} {g.Name} {g.VramGb:0.0} GB")))
         Try
             If Not opts.Contains("nonet") Then
-                Dim ids = Recipe.ColorModels.SelectMany(Function(m) New Recipe With {.ColorModel = m}.Needs(False)).Distinct().ToArray()
+                Dim ids = Recipe.ColorModels.SelectMany(Function(m) New Recipe With {.ColorModel = m}.Needs(Nothing)).Distinct().ToArray()
                 Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
                 Say(Asset.Missing(ids).Count = 0, "models downloaded")
             End If
         Catch ex As Exception
             Say(False, ex.ToString())
         End Try
+        If Not opts.Contains("nonet") Then
+            Try
+                SeedWorks(photos)
+            Catch ex As Exception
+                Say(False, "SeedVR2: " & ex.ToString())
+            Finally
+                SdEngine.Forced = Nothing
+                LocalMindModels.Folder = ""
+            End Try
+        End If
         For Each look In {(True, True), (False, False)}
             Theme.Dark = look.Item1
             Lang.Greek = look.Item2
@@ -42,6 +52,52 @@ Public Module Tester
         Next
         Return If(_failed = 0, 0, 2)
     End Function
+
+    ''' <summary>
+    ''' SeedVR2 on the processor with a small part of a photo: with the app's own engine, and then with the CUDA 13 engine and the
+    ''' models of a pretended LocalMind, as on a PC with an RTX 50 card.
+    ''' </summary>
+    Private Sub SeedWorks(photos As String)
+        SdEngine.Forced = "seed3b"
+        Dim ids = New Recipe().Needs(Nothing)
+        Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
+        Say(ids.Contains("sd-cpu") AndAlso ids.Contains("seed3b") AndAlso Asset.Missing(ids).Count = 0, "SeedVR2 downloaded")
+        Dim part = PhotoFiles.Load(Path.Combine(photos, "officers.jpg")).Crop(290, 170, 176, 208)
+        Dim go = Sub(name As String, gpu As GpuInfo, scale As Integer)
+                     Dim w As New Work(part, New Recipe With {.Scale = scale})
+                     Dim note = "", clock = Stopwatch.StartNew()
+                     Task.Run(Sub()
+                                  Using n As New Nets(-1) With {.Seed = New SdEngine(gpu)}
+                                      w.Run(n, Nothing, CancellationToken.None)
+                                      note = n.Note
+                                  End Using
+                              End Sub).GetAwaiter().GetResult()
+                     PhotoFiles.Save(w.Result(), Path.Combine(_out, "seed-" & name & ".png"), Path.Combine(photos, "officers.jpg"), scale)
+                     Say(note = "" AndAlso w.Base.W = part.W * scale AndAlso Not w.NeedsRun(), $"SeedVR2, {name}: {w.Base.W} x {w.Base.H} in {clock.Elapsed.TotalSeconds:0} s {note}")
+                 End Sub
+        go("own", Nothing, 1)
+        ' a photo must also come out when the engine can't work
+        Dim broken As New SdEngine(New GpuInfo With {.Name = "AMD test", .VramBytes = 8L << 30})
+        Using n As New Nets(-1) With {.Seed = broken}
+            Dim w As New Work(part, New Recipe With {.Faces = False, .Colorize = False})
+            w.Run(n, Nothing, CancellationToken.None)
+            Say(n.Note <> "" AndAlso w.HasResult AndAlso w.NeedsRun(), "without an engine the small network takes over: " & n.Note)
+        End Using
+        Dim mind = Path.Combine(_out, "LocalMind")
+        If Not Directory.Exists(mind) Then Return
+        ' the models move to LocalMind: they must be found there and not be downloaded again
+        Dim store = Path.Combine(mind, "Models", "Images")
+        Directory.CreateDirectory(store)
+        For Each id In {"seed3b", "seedvae"} : File.Move(Asset.ById(id).Target(), Path.Combine(store, "other-name-" & id & ".safetensors")) : Next
+        LocalMindModels.Folder = mind
+        Dim card As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
+        Dim e As New SdEngine(card)
+        Say(e.Shared_ IsNot Nothing AndAlso e.Shared_.Flavor = "cuda13", "CUDA 13 engine of LocalMind found: " & e.Shared_?.Tag)
+        Say(Asset.Missing(New Recipe().Needs(card)).Count = 0, "nothing to download when LocalMind has it")
+        go("localmind", card, 2)
+        SdEngine.Forced = Nothing
+        Say(SdEngine.ModelFor(15.9) = "seed7b" AndAlso New Recipe().Needs(card).Contains("seed7b"), "16 GB: SeedVR2 7B")
+    End Sub
 
     Private Sub Wait(ms As Integer)
         Dim t = Stopwatch.StartNew()

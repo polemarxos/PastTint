@@ -195,14 +195,27 @@ End Module
 Public Module Upscaler
     Private Const Core As Integer = 224, Pad As Integer = 16, N As Integer = Core + 2 * Pad
 
+    ''' <summary>SeedVR2 on graphics cards that can run it, otherwise (or when it fails) the small network.</summary>
     Public Function Run(nets As Nets, p As Pic, scale As Integer, grain As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
+        If nets.Seed IsNot Nothing AndAlso nets.Seed.Model <> "" Then
+            Try
+                Return SeedCleaner.Run(nets, p, scale, grain, progress, ct)
+            Catch ex As Exception When SeedCleaner.CanGoOn(ex)
+                Log.Write("SeedVR2 did not work, using the small network", ex)
+                nets.Note = Lang.T("χωρίς SeedVR2: ", "without SeedVR2: ") & ex.Message.Split(vbLf)(0).Trim().TrimEnd("."c)
+            End Try
+        End If
+        Return Fast(nets, p, scale, grain, progress, ct)
+    End Function
+
+    ''' <summary>Real-ESRGAN x4v3: small, quick, and it invents nothing.</summary>
+    Public Function Fast(nets As Nets, p As Pic, scale As Integer, grain As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
         Dim tw = p.W * scale, th = p.H * scale
         Dim amount = CSng(If(scale > 1, 0.5 + 0.5 * grain, grain))
         ' for a photo that keeps its size, a large scan is halved first: its finest pixels are only film grain
         Dim halve = scale = 1 AndAlso Math.Max(p.W, p.H) > 1600
         Dim src = If(halve, p.Resize((p.W + 1) \ 2, (p.H + 1) \ 2), p)
         Dim r = 4 \ If(halve, 2, scale)
-        Dim id = If(nets.OnGpu, "x4plus", "x4fast")
         Dim out As New Pic(tw, th)
         Dim nx = (src.W + Core - 1) \ Core, ny = (src.H + Core - 1) \ Core
         Dim t As New DenseTensor(Of Single)({1, 3, N, N})
@@ -221,7 +234,7 @@ Public Module Upscaler
                         s(2 * N * N + q) = src.D(o) / 255.0F
                     Next
                 Next
-                Dim net = nets.Run(id, t).Values.First()
+                Dim net = nets.Run("x4fast", t).Values.First()
                 Dim big = N * 4, plane = big * big, per = Core * 4 \ r
                 Dim ox = tx * per, oy = ty * per
                 Dim f = 255.0F / (r * r)

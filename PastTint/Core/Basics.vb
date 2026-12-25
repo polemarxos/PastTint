@@ -86,6 +86,8 @@ Public Class AppSettings
     Public Property Recipe As New Recipe
     Public Property SaveFormat As String = "jpg"
     Public Property SaveFolder As String = ""
+    ''' <summary>Empty: PastTint looks for LocalMind by itself.</summary>
+    Public Property LocalMindFolder As String = ""
     Public Property WindowW As Integer = 0
     Public Property WindowH As Integer = 0
     Public Property Maximized As Boolean = False
