@@ -52,26 +52,36 @@ Public Module Tester
     End Function
 
     ''' <summary>
-    ''' The real models on the processor, at a small size: Qwen-Image 2.1 (or 2511) with the app's own engine, then SeedVR2 with the
-    ''' CUDA 13 engine and the files of a pretended LocalMind, as on a PC with an RTX 50 card. Takes one to four hours.
+    ''' The real models on the processor, at a small size: Qwen-Image 2.1 with the app's own engine, then SeedVR2 with the
+    ''' CUDA 13 engine and the files of a pretended LocalMind, as on a PC with an RTX 50 card. Takes about two hours.
+    ''' PASTTINT_WORDS and PASTTINT_NEUTRAL try another instruction, and then only draw.
     ''' </summary>
     Private Sub RealRun(photos As String, opts As String())
-        SdEngine.Forced = If(opts.Contains("2511"), "qwen2", "light4")
+        SdEngine.Forced = "qwen4"
         Redrawer.TestPixels = 544 * 544
         Dim get_ = Sub(ids As String())
                        Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
                        Say(Asset.Missing(ids).Count = 0, "downloaded: " & String.Join(", ", ids))
                    End Sub
-        get_(SdEngine.Needs(Nothing, True))
-        Dim file_ = Path.Combine(photos, "officers.jpg")
-        Dim w As New Work(PhotoFiles.Load(file_).Crop(60, 150, 640, 640), New Recipe)
-        w.Recipe.Scale = 1
-        Dim clock = Stopwatch.StartNew()
-        Task.Run(Sub() w.Run(New SdEngine(Nothing), Nothing, CancellationToken.None)).GetAwaiter().GetResult()
-        Png.Save(w.Source, Path.Combine(_out, "real-source.png"))
-        Png.Save(w.Drawn, Path.Combine(_out, "real-drawn.png"))
-        Png.Save(w.Result(), Path.Combine(_out, "real-result.png"))
-        Say(w.HasResult AndAlso Not w.NeedsRun(), $"drawn {w.Drawn.W} x {w.Drawn.H} in {clock.Elapsed.TotalMinutes:0} min")
+        Dim other = Environment.GetEnvironmentVariable("PASTTINT_WORDS"), grey = Environment.GetEnvironmentVariable("PASTTINT_NEUTRAL")
+        Dim compare = other <> "" OrElse grey <> ""
+        If other <> "" Then Prompt.TryWords = other
+        If grey <> "" Then Prompt.TryNeutral = grey = "1"
+        get_(SdEngine.Needs(Nothing, Not compare))
+        Dim w As Work = Nothing
+        For Each part_ In {(File:="officers", X:=60, Y:=150, Size:=640), (File:="street", X:=0, Y:=0, Size:=0)}
+            Dim whole = PhotoFiles.Load(Path.Combine(photos, part_.File & ".jpg"))
+            Dim one As New Work(If(part_.Size > 0, whole.Crop(part_.X, part_.Y, part_.Size, part_.Size), whole), New Recipe)
+            one.Recipe.Scale = 1
+            Dim clock = Stopwatch.StartNew()
+            Task.Run(Sub() one.Run(New SdEngine(Nothing), Nothing, CancellationToken.None)).GetAwaiter().GetResult()
+            Png.Save(one.Source, Path.Combine(_out, $"real-{part_.File}-source.png"))
+            Png.Save(one.Drawn, Path.Combine(_out, $"real-{part_.File}-drawn.png"))
+            Say(one.HasResult AndAlso Not one.NeedsRun(), $"{part_.File} drawn {one.Drawn.W} x {one.Drawn.H} in {clock.Elapsed.TotalMinutes:0} min")
+            If w Is Nothing Then w = one
+            If Not compare AndAlso w IsNot Nothing Then Exit For
+        Next
+        If compare Then Return
         Dim mind = Path.Combine(_out, "LocalMind")
         If Not Directory.Exists(mind) Then Return
         ' SeedVR2 3B lies in LocalMind: it must be found there and not be downloaded again

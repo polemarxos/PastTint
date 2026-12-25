@@ -48,7 +48,6 @@ Public Module Program
             Log.Write($"PastTint {Updater.Current().ToString(3)} on {Environment.OSVersion.VersionString}, {Environment.ProcessorCount} threads, " & String.Join(", ", Gpu.List().Select(Function(g) $"{g.Name} {g.VramGb:0.#} GB")))
             LocalMindModels.Search()
             LocalMindModels.Folder = settings.LocalMindFolder
-            SdEngine.Choice = settings.Model
             Dim files = args.Where(Function(a) File.Exists(a) OrElse Directory.Exists(a)).ToArray()
             Dim photos As List(Of Photo) = Nothing
             Do

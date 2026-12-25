@@ -639,15 +639,6 @@ Public Class MainForm
         Dim failure As Exception = Nothing
         If Not Await RunAsync(p, g, 0, Sub(ex) failure = ex) Then p.Work.Seed = seed
         UpdateAll()
-        If TryCast(failure, EngineException)?.Memory AndAlso Not _closeAfter AndAlso Not SdEngine.IsLight(New SdEngine(g).DrawModel) Then
-            ' from now on the lighter model; it can be changed back in the settings
-            Log.Write("Not enough memory for 2511, changing to Qwen-Image 2.1")
-            _set.Model = "2.1"
-            _set.Save()
-            SdEngine.Choice = "2.1"
-            RunOne()
-            Return
-        End If
         If failure IsNot Nothing Then ShowFailure(failure)
         If _closeAfter Then Close()
     End Sub

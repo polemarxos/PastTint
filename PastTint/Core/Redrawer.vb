@@ -3,7 +3,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 
 ''' <summary>
-''' The restoration: Qwen-Image Edit 2511 looks at the whole photo and draws it again without the damage. It works at about one
+''' The restoration: Qwen-Image 2.1 looks at the whole photo and draws it again without the damage. It works at about one
 ''' megapixel; larger results get their detail from SeedVR2.
 ''' </summary>
 Public Module Redrawer
@@ -20,12 +20,13 @@ Public Module Redrawer
     End Function
 
     ''' <summary>The photo drawn again, lying exactly over the photo.</summary>
-    Public Function Draw(engine As SdEngine, photo As Pic, text As String, seed As Integer, ownColours As Boolean, progress As Action(Of Double), ct As CancellationToken) As Pic
+    Public Function Draw(engine As SdEngine, photo As Pic, text As String, seed As Integer, ownColours As Boolean, neutral_ As Boolean, progress As Action(Of Double), ct As CancellationToken) As Pic
         Dim size = DrawSize(photo.W, photo.H)
         Dim folder = Directory.CreateTempSubdirectory("pasttint-").FullName
         Try
             Dim i = Path.Combine(folder, "in.png"), o = Path.Combine(folder, "out.png")
             Dim input = photo.Resize(size.W, size.H)
+            If neutral_ Then input = Neutral(input)
             Png.Save(input, i)
             engine.Redraw(i, o, size.W, size.H, text, seed, progress, ct)
             Dim drawn = Png.Load(o)
@@ -38,6 +39,26 @@ Public Module Redrawer
         Finally
             Remove(folder)
         End Try
+    End Function
+
+    ''' <summary>For colouring: grey, from black to white. The model keeps a brown or faded tone when it sees one.</summary>
+    Public Function Neutral(p As Pic) As Pic
+        Dim n = p.W * p.H, y(n - 1) As Byte, hist(255) As Integer
+        For i = 0 To n - 1
+            y(i) = Pic.ToByte(Pic.Luma(p.D(i * 3), p.D(i * 3 + 1), p.D(i * 3 + 2)))
+            hist(y(i)) += 1
+        Next
+        Dim lo = 0, hi = 255, s = hist(0)
+        While s < n * 0.005 AndAlso lo < 254 : lo += 1 : s += hist(lo) : End While
+        s = hist(255)
+        While s < n * 0.005 AndAlso hi > lo + 1 : hi -= 1 : s += hist(hi) : End While
+        ' an almost empty picture is not torn apart
+        Dim k = CSng(Math.Min(4, 255.0 / (hi - lo))), r As New Pic(p.W, p.H)
+        For i = 0 To n - 1
+            Dim v = Pic.ToByte((CInt(y(i)) - lo) * k)
+            r.D(i * 3) = v : r.D(i * 3 + 1) = v : r.D(i * 3 + 2) = v
+        Next
+        Return r
     End Function
 
     ''' <summary>For an edge that the model left out when it moved the picture: the photo with the brightness and the colours of the redrawn picture.</summary>

@@ -2,11 +2,10 @@
 
 ## 2.0.0
 
-- New way to restore: Qwen-Image Edit 2511 looks at the whole photo and draws it again. No smudges, half-filled tears or patchy colours. The old step-by-step repair is gone.
+- New way to restore: Qwen-Image 2.1 looks at the whole photo and draws it again. No smudges, half-filled tears or patchy colours. The old step-by-step repair is gone.
 - A brush brings back the original wherever the AI changed something it should not have.
 - "Another version" draws the same photo once more, a little differently.
 - Models and engine of LocalMind are used from its folder, with CUDA 13 on RTX 50 cards.
-- Smaller cards get the lighter Qwen-Image 2.1 by themselves, also when 2511 runs out of memory. The model can be chosen in the settings.
 - Shows how much graphics memory and RAM is in use, and the most that a restoration needed.
 - Needs a graphics card with 6 GB of memory or more.
 

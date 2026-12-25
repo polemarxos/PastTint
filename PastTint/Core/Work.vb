@@ -86,7 +86,7 @@ Public Class Work
         If k.Draw <> _drawKey OrElse drawn_ Is Nothing Then
             Dim t = Lang.T("Επανασχεδίαση με AI", "Redrawing with AI")
             say(t, 0)
-            drawn_ = Redrawer.Draw(engine, Source, Prompt.Words(r.Colorize, OwnColours), Seed, OwnColours AndAlso Not r.Colorize, Sub(f) say(t, f), ct)
+            drawn_ = Redrawer.Draw(engine, Source, Prompt.Words(r.Colorize, OwnColours), Seed, OwnColours AndAlso Not r.Colorize, If(Prompt.TryNeutral, r.Colorize), Sub(f) say(t, f), ct)
             base_ = Nothing
         End If
         If k.Base <> _baseKey OrElse base_ Is Nothing Then

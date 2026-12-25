@@ -151,6 +151,17 @@ Public Class LogicTests
     End Sub
 End Class
 
+Public Class NeutralTests
+    <Fact>
+    Public Sub Brown_photo_becomes_grey_from_black_to_white()
+        Dim p As New Pic(100, 50)
+        For i = 0 To 4999 : Dim v = 40 + (i Mod 100) : p.D(i * 3) = CByte(v \ 2) : p.D(i * 3 + 1) = CByte(v * 3 \ 4) : p.D(i * 3 + 2) = CByte(v) : Next
+        Dim r = Redrawer.Neutral(p)
+        Assert.True(Enumerable.Range(0, 5000).All(Function(i) r.D(i * 3) = r.D(i * 3 + 1) AndAlso r.D(i * 3) = r.D(i * 3 + 2)))
+        Assert.True(r.D.Min() < 5 AndAlso r.D.Max() > 250)
+    End Sub
+End Class
+
 Public Class MemoryTests
     <Fact>
     Public Sub Memory_line_and_highest_values()
@@ -174,14 +185,12 @@ Public Class EngineTests
     End Function
 
     <Fact>
-    Public Sub The_model_follows_the_card_and_the_memory()
-        For Each c In {(15.6, True, 32, "auto", "qwen8"), (11.8, True, 32, "auto", "qwen8"), (11.8, True, 24, "auto", "qwen4"), (15.9, False, 64, "auto", "qwen4"),
-                       (11.8, True, 16, "auto", "light8"), (7.8, True, 64, "auto", "light8"), (7.8, False, 64, "auto", "light4"), (5.8, True, 32, "auto", "light4"), (4.0, True, 64, "auto", ""),
-                       (15.6, True, 32, "2.1", "light8"), (7.8, True, 32, "2511", "qwen4"), (15.6, True, 64, "2511", "qwen8")}
-            Assert.Equal(c.Item5, SdEngine.DrawModelFor(c.Item1, c.Item2, c.Item3, c.Item4))
+    Public Sub The_model_follows_the_card()
+        For Each c In {(15.6, True, "qwen8"), (7.8, True, "qwen8"), (15.9, False, "qwen4"), (5.8, True, "qwen4"), (4.0, True, "")}
+            Assert.Equal(c.Item3, SdEngine.DrawModelFor(c.Item1, c.Item2))
         Next
         Assert.Empty(SdEngine.Needs(Nothing, True))
-        Assert.Equal({"light8", "lightlora", "lightvae", "lightllm", "lightvision"}, SdEngine.Needs(Card("NVIDIA GeForce RTX 5050", 7.8), False).Where(Function(x) x.StartsWith("light")).ToArray())
+        Assert.Equal({"qwen8", "qwenlora", "qwenvae", "qwenllm", "qwenvision"}, SdEngine.Needs(Card("NVIDIA GeForce RTX 5050", 7.8), False).Where(Function(x) x.StartsWith("qwen")).ToArray())
         Assert.Contains("sd-vulkan", SdEngine.Needs(Card("AMD Radeon", 16), False))
         Assert.Contains("seed7b", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), True))
         Assert.DoesNotContain("seedvae", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), False))
