@@ -89,7 +89,7 @@ Public Module Redrawer
                 Next
             Next
             ' the engine tells nothing about single parts, but each finished one is a new file
-            Using watch As New Timer(Sub() progress(files.Where(Function(f) File.Exists(f.Output)).Count() / CDbl(files.Count)), Nothing, 400, 400)
+            Using watch As New Timer(Sub() progress?.Invoke(files.Where(Function(f) File.Exists(f.Output)).Count() / CDbl(files.Count)), Nothing, 400, 400)
                 engine.Restore(files, folder, Nothing, ct)
             End Using
             Dim sum(p.W * p.H * 3 - 1) As Single, weight(p.W * p.H - 1) As Single, k = 0
