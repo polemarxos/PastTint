@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0
+
+- New way to restore: Qwen-Image Edit 2511 looks at the whole photo and draws it again. No smudges, half-filled tears or patchy colours. The old step-by-step repair is gone.
+- A brush brings back the original wherever the AI changed something it should not have.
+- "Another version" draws the same photo once more, a little differently.
+- Models and engine of LocalMind are used from its folder, with CUDA 13 on RTX 50 cards.
+- Needs a graphics card with 8 GB of memory or more.
+
 ## 1.2.1
 
 - Photos covered with cracks no longer lose the people in them. The repair marked so much around every crack that it filled in most of the picture; now each crack is repaired by itself, at double size for small photos.

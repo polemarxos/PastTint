@@ -82,7 +82,6 @@ End Module
 Public Class AppSettings
     Public Property Language As String = ""            ' "", "el", "en"
     Public Property Dark As Boolean = True
-    Public Property Device As String = "auto"          ' auto, cpu, gpu:<name>
     Public Property Recipe As New Recipe
     Public Property SaveFormat As String = "jpg"
     Public Property SaveFolder As String = ""
@@ -105,7 +104,6 @@ Public Class AppSettings
         End Try
         If s Is Nothing Then s = New AppSettings
         If Not {"jpg", "png", "tif"}.Contains(s.SaveFormat) Then s.SaveFormat = "jpg"
-        If String.IsNullOrEmpty(s.Device) Then s.Device = "auto"
         If s.Recipe Is Nothing Then s.Recipe = New Recipe
         s.Recipe.Fix()
         Return s

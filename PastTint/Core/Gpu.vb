@@ -1,34 +1,4 @@
-Imports System.IO
 Imports System.Runtime.InteropServices
-Imports System.Reflection
-Imports Microsoft.ML.OnnxRuntime
-
-''' <summary>Points the managed libraries to the native engines that were downloaded into "tools".</summary>
-Public Module Engines
-    Private _ready As Boolean
-    Private _ort As IntPtr
-
-    Public Sub UseOnnx()
-        If _ready Then Return
-        If OperatingSystem.IsWindows() Then
-            Dim dir = Path.Combine(Paths.Tools, "onnxruntime")
-            ' load by full path: Windows has an older onnxruntime.dll and DirectML.dll of its own in System32
-            NativeLibrary.Load(Path.Combine(dir, "DirectML.dll"))
-            _ort = NativeLibrary.Load(Path.Combine(dir, "onnxruntime.dll"))
-            Try
-                NativeLibrary.SetDllImportResolver(GetType(InferenceSession).Assembly, AddressOf Resolve)
-            Catch ex As InvalidOperationException
-                Log.Write("onnxruntime already has a resolver: " & ex.Message)
-            End Try
-        End If
-        _ready = True
-    End Sub
-
-    Private Function Resolve(name As String, asm As Assembly, search As DllImportSearchPath?) As IntPtr
-        If name.StartsWith("onnxruntime", StringComparison.OrdinalIgnoreCase) AndAlso Not name.Contains("extensions") Then Return _ort
-        Return IntPtr.Zero
-    End Function
-End Module
 
 Public Class GpuInfo
     Public Property Index As Integer
@@ -42,7 +12,7 @@ Public Class GpuInfo
     End Property
 End Class
 
-''' <summary>Lists the graphics cards in the order DirectML numbers them.</summary>
+''' <summary>Lists the graphics cards of the PC.</summary>
 Public Module Gpu
     <StructLayout(LayoutKind.Sequential, CharSet:=CharSet.Unicode)>
     Private Structure AdapterDesc
@@ -106,15 +76,8 @@ Public Module Gpu
         Return res
     End Function
 
-    ''' <summary>The chosen card, the one with the most memory for "auto", or Nothing for the CPU.</summary>
-    Public Function Choose(setting As String) As GpuInfo
-        If setting = "cpu" Then Return Nothing
-        Dim all = List()
-        If setting IsNot Nothing AndAlso setting.StartsWith("gpu:") Then
-            Dim hit = all.FirstOrDefault(Function(g) g.Name = setting.Substring(4))
-            If hit IsNot Nothing Then Return hit
-        End If
-        ' built-in graphics with little memory of its own is slower than the CPU for this work
-        Return all.Where(Function(g) g.VramGb >= 2.0).OrderByDescending(Function(g) g.VramBytes).FirstOrDefault()
+    ''' <summary>The card with the most memory, or Nothing. The engine uses the same one.</summary>
+    Public Function Best() As GpuInfo
+        Return List().OrderByDescending(Function(g) g.VramBytes).FirstOrDefault()
     End Function
 End Module

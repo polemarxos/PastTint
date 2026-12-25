@@ -14,7 +14,7 @@ Public Class Layers
         If w.Source IsNot Source Then
             w.PutBack(Source, Marks, Amount, A, B)
         Else
-            If w.Marks IsNot Marks Then w.Marks = Marks : w.MarksChanged()
+            w.Marks = Marks
             w.PaintAmount = Amount : w.PaintA = A : w.PaintB = B
         End If
     End Sub

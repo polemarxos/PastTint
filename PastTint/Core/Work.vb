@@ -1,191 +1,117 @@
 Imports System.Threading
 Imports System.Threading.Tasks
 
-''' <summary>A photo that is being restored: the original, what the user painted, and the result of every step.</summary>
+''' <summary>A photo that is being restored: the original, what the user painted, and the results.</summary>
 Public Class Work
     Public Property Source As Pic
     Public Property Recipe As Recipe
     Public Property Mono As Boolean
     ''' <summary>A colour print whose dyes have faded: its colours are of no use any more.</summary>
     Public Property Faded As Boolean
+    ''' <summary>A small photo: the model draws more pixels than it has, so it is enlarged unless the user says otherwise.</summary>
+    Public Property Small As Boolean
 
-    ''' <summary>Painted repairs: 0 nothing, 1 repair here, 2 leave this alone. Same size as Source.</summary>
+    ''' <summary>Where the user brought back the original, 0 to 255. Same size as Source.</summary>
     Public Property Marks As Byte()
     ''' <summary>Painted colours: how strongly, and the a and b of the colour.</summary>
     Public Property PaintAmount As Byte()
     Public Property PaintA As SByte()
     Public Property PaintB As SByte()
 
+    ''' <summary>Another number gives another version of the picture.</summary>
+    Public Property Seed As Integer = FirstSeed
+    Private Const FirstSeed As Integer = 42
+
     ' results
-    Public Property Found As Byte()
-    Public Property Mask As Byte()
-    ''' <summary>Covered with cracks: each one is repaired by itself, without wide marks.</summary>
-    Public Property Cracked As Boolean
-    Public Property Repaired As Pic
+    Public Property Drawn As Pic
     Public Property Base As Pic
-    Public Property Faced As Pic
-    Public Property Faces As List(Of Face)
-    ''' <summary>Faces found before the repair, to be careful with them.</summary>
-    Private Features As List(Of Face)
-    Public Property Ab As Single()
-    Private _tone(2)() As Byte
-    Private _maskKey, _repairKey, _baseKey, _faceKey, _abKey, _toneKey, _findKey As String
+    ''' <summary>From the brightness of the photo to that of the result.</summary>
+    Private _tones As Byte()
+    Private _drawKey, _baseKey As String
     Private _stamp As Integer = 1          ' changes with the source
-    Private _marksStamp As Integer = 0
-    Private _run As Recipe                 ' the recipe of the last run
+    Private _scale As Integer = 1
 
     Public Sub New(source As Pic, recipe As Recipe)
         Me.Source = source
         Me.Recipe = recipe.Copy()
         Mono = source.IsMono()
         Faded = Not Mono AndAlso source.IsFaded()
+        Small = Math.Max(source.W, source.H) <= 700
+        If Small AndAlso Me.Recipe.Scale = 1 Then Me.Recipe.Scale = 2
         ' a photo that already has good colours keeps them
-        If Not Mono AndAlso Not Faded Then Me.Recipe.Colorize = False
+        If OwnColours Then Me.Recipe.Colorize = False
     End Sub
+
+    Public ReadOnly Property OwnColours As Boolean
+        Get
+            Return Not Mono AndAlso Not Faded
+        End Get
+    End Property
 
     Public ReadOnly Property HasResult As Boolean
         Get
-            Return Faced IsNot Nothing
+            Return Base IsNot Nothing
         End Get
     End Property
 
     Public ReadOnly Property ResultScale As Integer
         Get
-            Return If(_run Is Nothing OrElse Faced Is Nothing, 1, _run.Scale)
+            Return If(HasResult, _scale, 1)
         End Get
     End Property
 
-    Public Sub MarksChanged()
-        _marksStamp += 1
-    End Sub
-
-    ''' <summary>True when "Restore" would change something that the sliders don't already show live.</summary>
+    ''' <summary>True when "Restore" would change something that the sliders and brushes don't already show live.</summary>
     Public Function NeedsRun() As Boolean
         If Not HasResult Then Return True
         Dim k = Keys(Recipe)
-        Return k.Repair <> _repairKey OrElse k.Base <> _baseKey OrElse k.Face <> _faceKey OrElse (Recipe.Colorize AndAlso k.Ab <> _abKey)
+        Return k.Draw <> _drawKey OrElse k.Base <> _baseKey
     End Function
 
-    Private Function Keys(r As Recipe) As (Repair As String, Base As String, Face As String, Ab As String)
-        Dim marked = Marks IsNot Nothing AndAlso Marks.Any(Function(v) v = 1)
-        Dim a = _stamp & "|" & If(r.Repair OrElse marked, r.Repair & "," & If(r.Repair, r.Sensitivity.ToString("0.00"), "") & "," & _marksStamp, "none")
-        Dim b = a & "|" & r.Scale & "," & r.Grain.ToString("0.00")
-        Dim c = b & "|" & r.Faces & "," & (Mono OrElse r.Colorize)
-        Return (a, b, c, c & "|" & r.ColorModel)
+    Private Function Keys(r As Recipe) As (Draw As String, Base As String)
+        Dim a = _stamp & "|" & r.Colorize & "|" & Seed
+        Return (a, a & "|" & r.Scale)
+    End Function
+
+    ''' <summary>True when the size that is set needs SeedVR2.</summary>
+    Public Function NeedsDetail(r As Recipe) As Boolean
+        Dim d = Redrawer.DrawSize(Source.W, Source.H)
+        Return Redrawer.NeedsDetail(d.W, d.H, Source.W * r.Scale, Source.H * r.Scale)
     End Function
 
     ''' <summary>Runs the steps that are not up to date.</summary>
-    Public Sub Run(nets As Nets, report As Action(Of StepReport), ct As CancellationToken)
-        Dim r = Recipe.Copy()
-        Dim k = Keys(r)
+    Public Sub Run(engine As SdEngine, report As Action(Of StepReport), ct As CancellationToken)
+        Dim r = Recipe.Copy(), k = Keys(r)
         Dim say = Sub(text As String, f As Double) report?.Invoke(New StepReport With {.Text = text, .Fraction = f})
-        Dim repaired_ = Repaired, base_ = Base, faced_ = Faced, faces_ = Faces
-        If k.Repair <> _repairKey OrElse repaired_ Is Nothing Then
-            say(Lang.T("Εντοπισμός φθορών", "Looking for damage"), 0)
-            If r.Repair Then FindDamage(nets)
-            ct.ThrowIfCancellationRequested()
-            Dim t = Lang.T("Επιδιόρθωση φθορών", "Repairing damage")
-            Dim bad = If(r.Repair, Badness(), 0), side = If(r.Repair AndAlso Cracked, ScratchFinder.CrackSide(Source, nets.OnGpu), 0)
-            If bad > 0 AndAlso Features Is Nothing Then
-                ' a first quick repair, only to see where the faces are
-                say(t, 0)
-                Dim quick = ScratchFinder.Mask(Found, Marks, Source.W, Source.H, r.Sensitivity)
-                Features = FaceFinder.Find(nets, Inpainter.Fill(nets, Source, quick, 1, Nothing, ct), ct)
-                _maskKey = Nothing
-            End If
-            Dim m = CurrentMask(r)
-            repaired_ = Source
-            If m IsNot Nothing Then
-                say(t, 0.2)
-                repaired_ = Inpainter.Fill(nets, Source, m, bad, Sub(f) say(t, If(bad > 0 OrElse Cracked, 0.2 + f * 0.4, f)), ct, side)
-                If bad > 0 OrElse side > 0 Then
-                    ' what still looks like a fold is repaired once more
-                    Dim rest = If(side > 0, ScratchFinder.FindCracks(nets, repaired_), ScratchFinder.Find(nets, repaired_))
-                    Dim again = ScratchFinder.Mask(rest, If(Marks Is Nothing, Nothing, Marks.Select(Function(v) If(v = 2, v, CByte(0))).ToArray()), Source.W, Source.H, r.Sensitivity, bad, Features)
-                    repaired_ = Inpainter.Fill(nets, repaired_, again, bad, Sub(f) say(t, 0.7 + f * 0.3), ct, side)
-                End If
-            End If
+        Dim drawn_ = Drawn, base_ = Base
+        If k.Draw <> _drawKey OrElse drawn_ Is Nothing Then
+            Dim t = Lang.T("Επανασχεδίαση με AI", "Redrawing with AI")
+            say(t, 0)
+            drawn_ = Redrawer.Draw(engine, Source, Prompt.Words(r.Colorize, OwnColours), Seed, OwnColours AndAlso Not r.Colorize, Sub(f) say(t, f), ct)
             base_ = Nothing
         End If
         If k.Base <> _baseKey OrElse base_ Is Nothing Then
-            base_ = repaired_
-            If r.UsesUpscaler Then
-                Dim t = If(r.Scale > 1, Lang.T("Καθαρισμός και μεγέθυνση", "Cleaning and enlarging"), Lang.T("Καθαρισμός", "Cleaning"))
-                say(t, 0)
-                nets.Note = ""
-                base_ = Upscaler.Run(nets, repaired_, r.Scale, r.Grain, Sub(f) say(t, f), ct)
-            End If
-            faced_ = Nothing
+            Dim t = Lang.T("Μέγεθος και λεπτομέρεια", "Size and detail")
+            say(t, 0)
+            base_ = Redrawer.Enlarge(engine, drawn_, Source.W * r.Scale, Source.H * r.Scale, Sub(f) say(t, f), ct)
         End If
-        If k.Face <> _faceKey OrElse faced_ Is Nothing Then
-            faced_ = base_
-            faces_ = Nothing
-            If r.Faces Then
-                Dim t = Lang.T("Πρόσωπα", "Faces")
-                say(t, 0)
-                faces_ = FaceFinder.Find(nets, repaired_, ct)
-                Dim good = faces_.Where(Function(f) FaceRestorer.Usable(f)).ToList()
-                If good.Count > 0 Then faced_ = FaceRestorer.Run(nets, repaired_, base_, r.Scale, good, Mono OrElse r.Colorize, Sub(f) say(t, f), ct)
-            End If
-        End If
-        Dim ab_ = Ab
-        If r.Colorize AndAlso (k.Ab <> _abKey OrElse ab_ Is Nothing) Then
-            say(Lang.T("Χρωματισμός", "Colouring"), 0.1)
-            ct.ThrowIfCancellationRequested()
-            ' the network judges a photo by its tones, so it always sees the corrected ones
-            Dim small = faced_.Resize(Colorizer.Grid, Colorizer.Grid)
-            Dim tones = Curves(faced_, 1)
-            For i = 0 To small.D.Length - 1 : small.D(i) = tones(i Mod 3)(small.D(i)) : Next
-            ab_ = Colorizer.Run(nets, r.ColorModel, small)
-        End If
+        Dim tones_ = Redrawer.Tones(Source, base_)
         ct.ThrowIfCancellationRequested()
         ' everything worked: show it
         SyncLock Me
-            Repaired = repaired_ : Base = base_ : Faced = faced_ : Faces = faces_ : Ab = ab_
-            _repairKey = k.Repair : _baseKey = k.Base & If(nets.Note = "", "", "!") : _faceKey = k.Face
-            If r.Colorize Then _abKey = k.Ab
-            _run = r
-            _toneKey = Nothing
+            Drawn = drawn_ : Base = base_ : _tones = tones_ : _scale = r.Scale
+            _drawKey = k.Draw : _baseKey = k.Base
         End SyncLock
         say("", 1)
     End Sub
 
-    Public Sub FindDamage(nets As Nets)
-        If _findKey = _stamp.ToString() AndAlso Found IsNot Nothing Then Return
-        Found = ScratchFinder.Find(nets, Source)
-        Cracked = ScratchFinder.IsCracked(Found, Source.W, Source.H)
-        If Cracked Then Found = ScratchFinder.FindCracks(nets, Source)
-        Log.Write($"Damage: {ScratchFinder.Severity(Found) * 100:0} %{If(Cracked, ", covered with cracks", "")}")
-        _findKey = _stamp.ToString()
-    End Sub
-
-    Private Function Badness() As Double
-        Return If(Cracked, 0, ScratchFinder.Severity(Found))
-    End Function
-
-    ''' <summary>What would be repaired now, or Nothing.</summary>
-    Public Function CurrentMask(r As Recipe) As Byte()
-        Dim key = _findKey & "|" & r.Repair & "|" & r.Sensitivity.ToString("0.00") & "|" & _marksStamp & "|" & _stamp
-        If key <> _maskKey Then
-            Mask = If((r.Repair AndAlso Found IsNot Nothing) OrElse Marks IsNot Nothing, ScratchFinder.Mask(If(r.Repair, Found, Nothing), Marks, Source.W, Source.H, r.Sensitivity, If(r.Repair, Badness(), 0), Features), Nothing)
-            _maskKey = key
-        End If
-        Return Mask
-    End Function
-
     ''' <summary>Frees the results; they can be made again.</summary>
     Public Sub Drop()
-        Repaired = Nothing : Base = Nothing : Faced = Nothing : Ab = Nothing : Mask = Nothing
-        _maskKey = Nothing : _repairKey = Nothing : _baseKey = Nothing : _faceKey = Nothing : _abKey = Nothing
+        Drawn = Nothing : Base = Nothing : _drawKey = Nothing : _baseKey = Nothing
     End Sub
 
     Private Sub NewSource(p As Pic)
         Source = p
         _stamp += 1
-        Found = Nothing
-        Cracked = False
-        Faces = Nothing
-        Features = Nothing
         Drop()
     End Sub
 
@@ -194,7 +120,6 @@ Public Class Work
         Marks = Planes.Rotate(Marks, w, h, quarters)
         PaintAmount = Planes.Rotate(PaintAmount, w, h, quarters) : PaintA = Planes.Rotate(PaintA, w, h, quarters) : PaintB = Planes.Rotate(PaintB, w, h, quarters)
         NewSource(Source.Rotate(quarters))
-        MarksChanged()
     End Sub
 
     Public Sub Crop(x As Integer, y As Integer, cw As Integer, ch As Integer)
@@ -202,64 +127,12 @@ Public Class Work
         Marks = Planes.Crop(Marks, w, x, y, cw, ch)
         PaintAmount = Planes.Crop(PaintAmount, w, x, y, cw, ch) : PaintA = Planes.Crop(PaintA, w, x, y, cw, ch) : PaintB = Planes.Crop(PaintB, w, x, y, cw, ch)
         NewSource(Source.Crop(x, y, cw, ch))
-        MarksChanged()
     End Sub
 
     ''' <summary>Puts back a source with its painted layers (undo of a turn or a crop).</summary>
     Public Sub PutBack(p As Pic, marks_ As Byte(), amount As Byte(), a As SByte(), b As SByte())
         Marks = marks_ : PaintAmount = amount : PaintA = a : PaintB = b
         NewSource(p)
-        MarksChanged()
-    End Sub
-
-    ' ---------- tones ----------
-
-    ''' <summary>Three curves (blue, green, red) that use the whole range from black to white again and remove a tint.</summary>
-    Public Shared Function Curves(p As Pic, amount As Double) As Byte()()
-        Dim lev = 0
-        While Math.Max(p.W >> lev, p.H >> lev) > 1400 : lev += 1 : End While
-        Dim s = p.Level(lev)
-        Dim hist(2, 255) As Integer, grey(255) As Integer
-        Dim n = 0, even = 0
-        ' without the outermost 5 %: borders and frames are not part of the photo
-        For y = s.H \ 20 To s.H - 1 - s.H \ 20
-            For x = s.W \ 20 To s.W - 1 - s.W \ 20
-                Dim i = (y * s.W + x) * 3
-                For c = 0 To 2 : hist(c, s.D(i + c)) += 1 : Next
-                n += 1
-            Next
-        Next
-        Dim lo(2) As Double, hi(2) As Double, mid = 0.0
-        For c = 0 To 2
-            lo(c) = Percentile(hist, c, n, 0.004) : hi(c) = Percentile(hist, c, n, 0.996)
-            If hi(c) - lo(c) < 24 Then lo(c) = 0 : hi(c) = 255 : even += 1       ' an even surface, nothing to stretch
-            mid += Math.Clamp((Percentile(hist, c, n, 0.5) - lo(c)) / (hi(c) - lo(c)), 0.02, 1) / 3
-        Next
-        Dim gamma = If(even < 3 AndAlso mid < 0.42, Math.Clamp(Math.Log(0.42) / Math.Log(mid), 0.6, 1), 1)
-        Dim r = {New Byte(255) {}, New Byte(255) {}, New Byte(255) {}}
-        For c = 0 To 2
-            For v = 0 To 255
-                Dim t = Math.Pow(Math.Clamp((v - lo(c)) / (hi(c) - lo(c)), 0, 1), gamma) * 255
-                r(c)(v) = Pic.ToByte(CSng(v + (t - v) * amount))
-            Next
-        Next
-        Return r
-    End Function
-
-    Private Shared Function Percentile(h As Integer(,), c As Integer, n As Integer, q As Double) As Integer
-        Dim want = n * q, s = 0
-        For v = 0 To 255
-            s += h(c, v)
-            If s >= want Then Return v
-        Next
-        Return 255
-    End Function
-
-    Private Sub PrepareTone()
-        Dim key = _baseKey & "|" & Recipe.Tone & "|" & Recipe.ToneAmount.ToString("0.00")
-        If key = _toneKey Then Return
-        _tone = Curves(Base, If(Recipe.Tone, Recipe.ToneAmount, 0))
-        _toneKey = key
     End Sub
 
     ' ---------- drawing ----------
@@ -268,80 +141,55 @@ Public Class Work
     ''' Fills dst (one Integer per pixel, 0xFFRRGGBB) with a part of the result. x0, y0 and the step are in pixels of the result
     ''' (or of the photo when there is no result yet). Columns left of split show the original.
     ''' </summary>
-    Public Sub Render(dst As Integer(), w As Integer, h As Integer, x0 As Double, y0 As Double, stepSize As Double, split As Integer, Optional showMask As Boolean = False)
+    Public Sub Render(dst As Integer(), w As Integer, h As Integer, x0 As Double, y0 As Double, stepSize As Double, split As Integer)
         Dim sc As Double, original As Boolean, r = Recipe.Copy()
-        Dim src As Pic, whole = Source
-        Dim bas As Pic = Nothing, fac As Pic = Nothing, ab_ As Single()
+        Dim src As Pic, whole = Source, bas As Pic = Nothing, tones As Byte()
         Dim sfx As Double, sfy As Double, rfx = 1.0, rfy = 1.0
-        Dim tones(2)() As Byte
         SyncLock Me          ' a run may be finishing on another thread
             sc = ResultScale
             original = Not HasResult
             src = whole.Level(LevelFor(stepSize / sc))
             sfx = src.W / CDbl(whole.W) : sfy = src.H / CDbl(whole.H)
-            ab_ = Ab
+            tones = _tones
             If Not original Then
-                PrepareTone()
-                tones = _tone
-                Dim lev = LevelFor(stepSize)
-                bas = Base.Level(lev) : fac = Faced.Level(lev)
+                bas = Base.Level(LevelFor(stepSize))
                 rfx = bas.W / CDbl(Base.W) : rfy = bas.H / CDbl(Base.H)
             End If
         End SyncLock
-        Dim face = If(r.Faces, CSng(r.FaceStrength), 0.0F)
-        Dim sameFace = fac Is bas OrElse face <= 0
-        Dim tb = tones(0), tg = tones(1), tr = tones(2)
-        Dim colour = Not original AndAlso r.Colorize AndAlso ab_ IsNot Nothing
         Dim sat = CSng(r.Saturation), warm = CSng(r.Warmth * 14)
-        Dim pAmt = PaintAmount, pA_ = PaintA, pB_ = PaintB
-        Dim paint = Not original AndAlso pAmt IsNot Nothing
-        Dim fullW = whole.W * sc, fullH = whole.H * sc
-        Dim msk = If(showMask, CurrentMask(r), Nothing)
+        Dim pAmt = PaintAmount, pA_ = PaintA, pB_ = PaintB, mk = Marks
+        Dim paint = Not original AndAlso pAmt IsNot Nothing, back = Not original AndAlso mk IsNot Nothing
         Dim sw = whole.W, sh = whole.H
-        Dim recolour = colour OrElse Math.Abs(sat - 1) > 0.004F OrElse Math.Abs(warm) > 0.01F
-        Const Q As Integer = Colorizer.Grid
+        Dim recolour = Math.Abs(sat - 1) > 0.004F OrElse Math.Abs(warm) > 0.01F
         Parallel.For(0, h,
             Sub(j)
                 Dim y = y0 + (j + 0.5) * stepSize - 0.5
                 Dim b = 0.0F, g = 0.0F, rr = 0.0F, b2 = 0.0F, g2 = 0.0F, r2 = 0.0F
                 Dim o = j * w
-                Dim abY = 0, tyA = 0.0F
-                If colour Then
-                    Dim fy = Math.Clamp((y + 0.5) / fullH * Q - 0.5, 0, Q - 1.001)
-                    abY = CInt(Fix(fy)) : tyA = CSng(fy - abY)
-                End If
                 For i = 0 To w - 1
                     Dim x = x0 + (i + 0.5) * stepSize - 0.5
                     If original OrElse i < split Then
                         src.Sample(((x + 0.5) / sc) * sfx - 0.5, ((y + 0.5) / sc) * sfy - 0.5, b, g, rr)
                     Else
                         bas.Sample((x + 0.5) * rfx - 0.5, (y + 0.5) * rfy - 0.5, b, g, rr)
-                        If Not sameFace Then
-                            fac.Sample((x + 0.5) * rfx - 0.5, (y + 0.5) * rfy - 0.5, b2, g2, r2)
-                            b += (b2 - b) * face : g += (g2 - g) * face : rr += (r2 - rr) * face
-                        End If
-                        b = Look(tb, b) : g = Look(tg, g) : rr = Look(tr, rr)
-                        Dim pw = 0
-                        Dim pi = 0
-                        If paint Then
+                        Dim pw = 0, pi = 0, bk = 0.0F
+                        If paint OrElse back Then
                             pi = Math.Clamp(CInt(Math.Floor((y + 0.5) / sc)), 0, sh - 1) * sw + Math.Clamp(CInt(Math.Floor((x + 0.5) / sc)), 0, sw - 1)
-                            pw = pAmt(pi)
+                            If paint Then pw = pAmt(pi)
+                            If back Then bk = mk(pi) / 255.0F
                         End If
-                        If recolour OrElse pw > 0 Then
+                        If recolour OrElse pw > 0 OrElse bk > 0 Then
                             Dim l = 0.0F, a = 0.0F, bb = 0.0F
-                            If colour Then
-                                l = LabColor.LFromGrey(Pic.Luma(b, g, rr))
-                                Dim fx = Math.Clamp((x + 0.5) / fullW * Q - 0.5, 0, Q - 1.001)
-                                Dim abX = CInt(Fix(fx)), tx = CSng(fx - abX), k = abY * Q + abX
-                                Dim c00 = (1 - tx) * (1 - tyA), c10 = tx * (1 - tyA), c01 = (1 - tx) * tyA, c11 = tx * tyA
-                                a = ab_(k) * c00 + ab_(k + 1) * c10 + ab_(k + Q) * c01 + ab_(k + Q + 1) * c11
-                                k += Q * Q
-                                bb = ab_(k) * c00 + ab_(k + 1) * c10 + ab_(k + Q) * c01 + ab_(k + Q + 1) * c11
-                            Else
-                                LabColor.FromRgb(Pic.ToByte(rr), Pic.ToByte(g), Pic.ToByte(b), l, a, bb)
+                            LabColor.FromRgb(Pic.ToByte(rr), Pic.ToByte(g), Pic.ToByte(b), l, a, bb)
+                            If bk > 0 Then
+                                ' the photo gives the drawing, in the tones of the result; the colour stays, as far as the brightness allows
+                                src.Sample(((x + 0.5) / sc) * sfx - 0.5, ((y + 0.5) / sc) * sfy - 0.5, b2, g2, r2)
+                                l += (LabColor.LFromGrey(Look(tones, Pic.Luma(b2, g2, r2))) - l) * bk
+                                Dim c = CSng(Math.Sqrt(a * a + bb * bb)), most = LabColor.MostChroma(l, 90)
+                                If c > most Then a *= most / c : bb *= most / c
                             End If
                             If recolour Then
-                                ' warmth also stays out of pure black and white
+                                ' warmth stays out of pure black and white
                                 Dim most = If(warm = 0, 0.0F, LabColor.MostChroma(l, 1))
                                 a = a * sat + warm * 0.35F * most : bb = bb * sat + warm * most
                             End If
@@ -353,12 +201,6 @@ Public Class Work
                                 a += (ua - a) * t : bb += (ub - bb) * t
                             End If
                             LabColor.ToRgb(l, a, bb, rr, g, b)
-                        End If
-                    End If
-                    If msk IsNot Nothing Then
-                        Dim mx = CInt(Math.Floor((x + 0.5) / sc)), my = CInt(Math.Floor((y + 0.5) / sc))
-                        If mx >= 0 AndAlso my >= 0 AndAlso mx < sw AndAlso my < sh AndAlso msk(my * sw + mx) <> 0 Then
-                            b = b * 0.35F + 70 * 0.65F : g = g * 0.35F + 50 * 0.65F : rr = rr * 0.35F + 255 * 0.65F
                         End If
                     End If
                     dst(o + i) = &HFF000000 Or (CInt(Pic.ToByte(rr)) << 16) Or (CInt(Pic.ToByte(g)) << 8) Or Pic.ToByte(b)
@@ -399,13 +241,19 @@ End Class
 
 ''' <summary>The painting tools: they write into the layers of a Work.</summary>
 Public Module Brush
-    ''' <summary>One round dab. mode 1 = repair here, 2 = leave alone, 0 = remove the mark.</summary>
-    Public Sub Mark(w As Work, cx As Double, cy As Double, radius As Double, mode As Byte)
-        If w.Marks Is Nothing Then w.Marks = New Byte(w.Source.W * w.Source.H - 1) {}
+    ''' <summary>Brings back the original in a round dab with a soft edge, or takes that back again.</summary>
+    Public Sub Original(w As Work, cx As Double, cy As Double, radius As Double, erase_ As Boolean)
+        If w.Marks Is Nothing Then
+            If erase_ Then Return
+            w.Marks = New Byte(w.Source.W * w.Source.H - 1) {}
+        End If
         Dim box = Area(w.Source, cx, cy, radius)
         For y = box.Top To box.Bottom
             For x = box.Left To box.Right
-                If (x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius Then w.Marks(y * w.Source.W + x) = mode
+                Dim d = Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / Math.Max(0.5, radius)
+                If d >= 1 Then Continue For
+                Dim k = CInt(If(d < 0.6, 1.0, (1 - d) / 0.4) * 255), i = y * w.Source.W + x
+                w.Marks(i) = CByte(If(erase_, Math.Min(CInt(w.Marks(i)), 255 - k), Math.Max(CInt(w.Marks(i)), k)))
             Next
         Next
     End Sub

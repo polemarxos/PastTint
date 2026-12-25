@@ -15,9 +15,6 @@ Public Class MainForm
     Private _filling As Boolean
     Private _loading As Integer
     Private _ready As Boolean
-    ' the networks stay on the graphics card for a while, so the next photo starts at once
-    Private _nets As Nets
-    Private ReadOnly _idle As New System.Windows.Forms.Timer With {.Interval = 300000}
     Private _took As New Dictionary(Of Photo, String)
     Public Property Rebuild As Boolean
 
@@ -27,8 +24,8 @@ Public Class MainForm
     Private ReadOnly _undo As Btn, _redo As Btn, _left As Btn, _right As Btn, _compare As Btn, _fit As Btn
     Private ReadOnly _size As New Slider, _swatches As New SwatchBar, _smart As Btn, _eraser As Btn, _hint As New Label, _autoCrop As Btn, _doCrop As Btn, _noCrop As Btn
     Private ReadOnly _panel As New Panel, _steps As New Panel, _go As Btn, _save As Btn
-    Private ReadOnly _repair As StepCard, _tone As StepCard, _clean As StepCard, _faces As StepCard, _colour As StepCard
-    Private ReadOnly _sens As New Slider, _toneAmount As New Slider, _scale As New Choice, _grain As New Slider, _faceAmount As New Slider, _model As New Choice, _sat As New Slider, _warm As New Slider
+    Private ReadOnly _colour As StepCard, _sizes As StepCard, _note As New Label
+    Private ReadOnly _scale As New Choice, _sat As New Slider, _warm As New Slider
     Private ReadOnly _tips As New ToolTip With {.InitialDelay = 500, .ReshowDelay = 100}
 
     Public Sub New(settings As AppSettings, Optional photos As List(Of Photo) = Nothing)
@@ -92,7 +89,7 @@ Public Class MainForm
         _bar.Dock = DockStyle.Top
         _bar.Height = Dip(54)
         _bar.BackColor = Theme.Back
-        For Each tl In {(Tool.Move, "move"), (Tool.Repair, "patch"), (Tool.Keep, "shield"), (Tool.Paint, "brush"), (Tool.Crop, "crop")}
+        For Each tl In {(Tool.Move, "move"), (Tool.Original, "patch"), (Tool.Paint, "brush"), (Tool.Crop, "crop")}
             _tools(tl.Item1) = New Btn("", tl.Item2) With {.Width = Dip(40)}
         Next
         _undo = New Btn("", "undo") : _redo = New Btn("", "redo") : _left = New Btn("", "left") : _right = New Btn("", "right")
@@ -100,7 +97,7 @@ Public Class MainForm
         _fit = New Btn("100%", "fit")
         _fit.Width = Dip(86)
         Dim x = Dip(16)
-        For Each b In {_tools(Tool.Move), _tools(Tool.Repair), _tools(Tool.Keep), _tools(Tool.Paint), Nothing, _tools(Tool.Crop), _left, _right, Nothing, _undo, _redo, Nothing, _compare, _fit}
+        For Each b In {_tools(Tool.Move), _tools(Tool.Original), _tools(Tool.Paint), Nothing, _tools(Tool.Crop), _left, _right, Nothing, _undo, _redo, Nothing, _compare, _fit}
             If b Is Nothing Then x += Dip(8) : Continue For
             If b.Text = "" Then b.Width = Dip(38)
             b.Location = New Point(x, Dip(9))
@@ -165,28 +162,25 @@ Public Class MainForm
         Dim percent As Func(Of Double, String) = Function(v) CInt(v * 100) & "%"
         ' room for the scroll bar on small screens
         Dim cw = _panel.Width - SystemInformation.VerticalScrollBarWidth
-        _repair = New StepCard(Lang.T("Γρατζουνιές και σκισίματα", "Scratches and tears"), "patch", cw)
-        Prepare(_sens, Lang.T("Ευαισθησία", "Sensitivity"), 0, 1, 0.5, percent) : _repair.AddRow(_sens, 40)
-        _clean = New StepCard(Lang.T("Καθαρισμός και μέγεθος", "Cleaning and size"), "zoom", cw, False)
-        Prepare(_grain, Lang.T("Καθαρισμός κόκκου", "Grain removal"), 0, 1, 0.5, percent) : _clean.AddRow(_grain, 40)
-        _scale.Add("1", Lang.T("Αρχικό μέγεθος", "Original size")) : _scale.Add("2", Lang.T("Διπλάσιο (2×)", "Double (2×)")) : _scale.Add("4", Lang.T("Τετραπλάσιο (4×)", "Four times (4×)"))
-        _clean.AddRow(_scale, 32)
-        _faces = New StepCard(Lang.T("Πρόσωπα", "Faces"), "face", cw)
-        Prepare(_faceAmount, Lang.T("Ένταση", "Strength"), 0, 1, 0.6, percent) : _faces.AddRow(_faceAmount, 40)
-        _tone = New StepCard(Lang.T("Φως και αντίθεση", "Light and contrast"), "tone", cw)
-        Prepare(_toneAmount, Lang.T("Ένταση", "Strength"), 0, 1, 0.8, percent) : _tone.AddRow(_toneAmount, 40)
-        _colour = New StepCard(Lang.T("Χρωματισμός", "Colour"), "drop", cw)
-        _model.Add("vivid", Lang.T("Ζωντανά χρώματα", "Vivid")) : _model.Add("soft", Lang.T("Ήπια χρώματα", "Soft")) : _model.Add("artistic", Lang.T("Καλλιτεχνικά", "Artistic")) : _model.Add("light", Lang.T("Ελαφρύ μοντέλο", "Light model"))
-        _colour.AddRow(_model, 32)
-        Prepare(_sat, Lang.T("Ένταση χρώματος", "Colour strength"), 0, 1.6, 0.9, percent)
+        _colour = New StepCard(Lang.T("Χρώμα", "Colour"), "drop", cw)
+        Prepare(_sat, Lang.T("Ένταση χρώματος", "Colour strength"), 0, 1.6, 1, percent)
         Prepare(_warm, Lang.T("Ψυχρό – θερμό", "Cool – warm"), -1, 1, 0, Function(v) If(v > 0.004, "+", "") & CInt(v * 100))
         _colour.AddRow(_sat, 40) : _colour.AddRow(_warm, 40)
+        _sizes = New StepCard(Lang.T("Μέγεθος", "Size"), "zoom", cw, False)
+        _scale.Add("1", Lang.T("Αρχικό μέγεθος", "Original size")) : _scale.Add("2", Lang.T("Διπλάσιο (2×)", "Double (2×)")) : _scale.Add("4", Lang.T("Τετραπλάσιο (4×)", "Four times (4×)"))
+        _sizes.AddRow(_scale, 32)
         Dim y = 0
-        For Each c In {_repair, _clean, _faces, _tone, _colour}
+        For Each c In {_colour, _sizes}
             c.Location = New Point(0, y)
             _steps.Controls.Add(c)
             y += c.Height
         Next
+        _note.Text = Lang.T("Το AI ξανασχεδιάζει ολόκληρη τη φωτογραφία. Σύγκρινε πρόσωπα και λεπτομέρειες με το πρωτότυπο. Ό,τι άλλαξε, το φέρνεις πίσω με το πινέλο επαναφοράς.", "The AI redraws the whole photo. Compare faces and details with the original. Whatever it changed, you can bring back with the original brush.")
+        _note.Font = Theme.F(8.5F)
+        _note.ForeColor = Theme.Dim_
+        _note.UseMnemonic = False
+        _note.Bounds = New Rectangle(Dip(16), y + Dip(14), cw - Dip(32), Dip(110))
+        _steps.Controls.Add(_note)
         Dim foot As New Panel With {.Dock = DockStyle.Bottom, .Height = Dip(110), .BackColor = Theme.Panel}
         _go = New Btn(Lang.T("Αποκατάσταση", "Restore"), "magic", Look.Primary) With {.Bounds = New Rectangle(Dip(16), Dip(10), _panel.Width - Dip(32), Dip(42))}
         _save = New Btn(Lang.T("Αποθήκευση", "Save"), "export") With {.Bounds = New Rectangle(Dip(16), Dip(60), _panel.Width - Dip(32), Dip(38))}
@@ -200,7 +194,6 @@ Public Class MainForm
         Controls.Add(_side)
 
         ' ---------- events ----------
-        AddHandler _idle.Tick, Sub() If Not Busy Then FreeNets()
         AddHandler _open.Click, Sub() PickFiles()
         AddHandler _empty.Click, Sub() PickFiles()
         AddHandler _settings.Click, Sub() ShowSettings()
@@ -246,25 +239,21 @@ Public Class MainForm
         AddHandler _autoCrop.Click, Sub() AutoCrop()
         AddHandler _doCrop.Click, Sub() DoCrop()
         AddHandler _noCrop.Click, Sub() SetTool(Tool.Move)
-        AddHandler _canvas.StrokeStarting, Sub() _photo.History.Begin(_photo.Work, _canvas.Tool <> Tool.Paint, _canvas.Tool = Tool.Paint)
+        AddHandler _canvas.StrokeStarting, Sub() _photo.History.Begin(_photo.Work, _canvas.Tool = Tool.Original, _canvas.Tool = Tool.Paint)
         AddHandler _canvas.StrokeDone, Sub()
                                            _photo.History.Commit(_photo.Work)
                                            Changed()
                                        End Sub
-        For Each s In {_sens, _toneAmount, _grain, _faceAmount, _sat, _warm}
+        For Each s In {_sat, _warm}
             AddHandler s.Moved, Sub() ReadControls()
             AddHandler s.Released, Sub() _set.Save()
         Next
-        For Each c In {_repair, _tone, _faces, _colour}
-            AddHandler c.Switch.Toggled, Sub() ReadControls()
-        Next
+        AddHandler _colour.Switch.Toggled, Sub() ReadControls()
         AddHandler _scale.Changed, Sub() ReadControls()
-        AddHandler _model.Changed, Sub() ReadControls()
         AddHandler _go.Click, Sub() RunOne()
         AddHandler _save.Click, Sub() SaveOne()
         For Each tp In {(DirectCast(_tools(Tool.Move), Control), Lang.T("Μετακίνηση. Ροδέλα: ζουμ, διπλό κλικ: όλη η φωτογραφία.", "Move. Wheel: zoom, double click: whole photo.")),
-                       (_tools(Tool.Repair), Lang.T("Βάψε ό,τι θέλεις να επιδιορθωθεί", "Paint what should be repaired")),
-                       (_tools(Tool.Keep), Lang.T("Βάψε ό,τι πρέπει να μείνει όπως είναι", "Paint what must stay as it is")),
+                       (_tools(Tool.Original), Lang.T("Επαναφορά του πρωτοτύπου: βάψε ό,τι άλλαξε το AI ενώ δεν έπρεπε", "Bring back the original: paint what the AI should not have changed")),
                        (_tools(Tool.Paint), Lang.T("Πινέλο χρώματος", "Colour brush")), (_tools(Tool.Crop), Lang.T("Περικοπή", "Crop")),
                        (_left, Lang.T("Στροφή αριστερά", "Turn left")), (_right, Lang.T("Στροφή δεξιά", "Turn right")),
                        (_undo, Lang.T("Αναίρεση (Ctrl+Z)", "Undo (Ctrl+Z)")), (_redo, Lang.T("Επανάληψη (Ctrl+Y)", "Redo (Ctrl+Y)")),
@@ -272,8 +261,7 @@ Public Class MainForm
                        (_fit, Lang.T("Όλη η φωτογραφία στο παράθυρο", "Fit the photo in the window")), (_settings, Lang.T("Ρυθμίσεις", "Settings")),
                        (_smart, Lang.T("Το χρώμα πιάνει μόνο σε σημεία με παρόμοια φωτεινότητα", "Only parts of similar brightness take the colour")),
                        (_swatches, Lang.T("Δεξί κλικ στη φωτογραφία: παίρνει το χρώμα από εκεί", "Right click on the photo picks the colour there")),
-                       (_all, Lang.T("Αποκατάσταση και αποθήκευση όλων των φωτογραφιών της λίστας", "Restore and save every photo in the list")),
-                       (_faceAmount, Lang.T("Το AI συμπληρώνει λεπτομέρειες που δεν φαίνονται. Χαμήλωσέ το αν αλλάζουν τα χαρακτηριστικά.", "The AI fills in details that can't be seen. Lower it if the features change."))}
+                       (_all, Lang.T("Αποκατάσταση και αποθήκευση όλων των φωτογραφιών της λίστας", "Restore and save every photo in the list"))}
             _tips.SetToolTip(tp.Item1, tp.Item2)
             If tp.Item1.Text = "" Then tp.Item1.AccessibleName = tp.Item2
         Next
@@ -444,19 +432,9 @@ Public Class MainForm
 
     Private Sub ShowRecipe(r As Recipe)
         _filling = True
-        _repair.Switch.IsOn = r.Repair : _sens.Value = r.Sensitivity
-        _tone.Switch.IsOn = r.Tone : _toneAmount.Value = r.ToneAmount
-        _scale.Value = r.Scale.ToString() : _grain.Value = r.Grain
-        _faces.Switch.IsOn = r.Faces : _faceAmount.Value = r.FaceStrength
-        _colour.Switch.IsOn = r.Colorize : _model.Value = r.ColorModel : _sat.Value = r.Saturation : _warm.Value = r.Warmth
+        _scale.Value = r.Scale.ToString()
+        _colour.Switch.IsOn = r.Colorize : _sat.Value = r.Saturation : _warm.Value = r.Warmth
         _filling = False
-        EnableRows()
-    End Sub
-
-    Private Sub EnableRows()
-        _repair.EnableRows(_repair.Switch.IsOn) : _tone.EnableRows(_tone.Switch.IsOn) : _faces.EnableRows(_faces.Switch.IsOn)
-        ' strength and warmth also work on the colours a photo already has
-        _model.Enabled = _colour.Switch.IsOn
     End Sub
 
     Private Sub ReadControls()
@@ -470,18 +448,15 @@ Public Class MainForm
                 _scale.Value = r.Scale.ToString()
             End If
         End If
-        r.Repair = _repair.Switch.IsOn : r.Sensitivity = _sens.Value
-        r.Tone = _tone.Switch.IsOn : r.ToneAmount = _toneAmount.Value
-        r.Scale = Integer.Parse(_scale.Value) : r.Grain = _grain.Value
-        r.Faces = _faces.Switch.IsOn : r.FaceStrength = _faceAmount.Value
-        r.Colorize = _colour.Switch.IsOn : r.ColorModel = _model.Value : r.Saturation = _sat.Value : r.Warmth = _warm.Value
+        r.Scale = Integer.Parse(_scale.Value)
+        r.Colorize = _colour.Switch.IsOn : r.Saturation = _sat.Value : r.Warmth = _warm.Value
         If r IsNot _set.Recipe Then
             ' the next photos start with the same settings
-            Dim colorize = _set.Recipe.Colorize
+            Dim old = _set.Recipe
             _set.Recipe = r.Copy()
-            If Not w.Mono AndAlso Not w.Faded Then _set.Recipe.Colorize = colorize
+            If w.OwnColours Then _set.Recipe.Colorize = old.Colorize
+            If w.Small Then _set.Recipe.Scale = old.Scale
         End If
-        EnableRows()
         If _photo IsNot Nothing AndAlso _photo.State = PhotoState.Saved Then _photo.State = PhotoState.Restored
         _canvas.Redraw()
         UpdateAll()
@@ -490,16 +465,15 @@ Public Class MainForm
     ' ---------- tools ----------
 
     Private Sub SetTool(tl As Tool)
-        If CurrentWork() Is Nothing OrElse Busy Then tl = Tool.Move
+        If CurrentWork() Is Nothing OrElse Busy OrElse (tl = Tool.Original AndAlso Not CurrentWork().HasResult) Then tl = Tool.Move
         _canvas.Tool = tl
         For Each b In _tools : b.Value.Checked = (b.Key = tl) : Next
-        _size.Visible = tl = Tool.Repair OrElse tl = Tool.Keep OrElse tl = Tool.Paint
-        _swatches.Visible = tl = Tool.Paint : _smart.Visible = tl = Tool.Paint : _eraser.Visible = tl = Tool.Paint
+        _size.Visible = tl = Tool.Original OrElse tl = Tool.Paint
+        _swatches.Visible = tl = Tool.Paint : _smart.Visible = tl = Tool.Paint : _eraser.Visible = tl = Tool.Original OrElse tl = Tool.Paint
         _autoCrop.Visible = tl = Tool.Crop : _doCrop.Visible = tl = Tool.Crop : _noCrop.Visible = tl = Tool.Crop
         _hint.Visible = tl <> Tool.Paint
-        _hint.Text = If(tl = Tool.Repair, Lang.T("Κόκκινο: θα επιδιορθωθεί. Μετά πάτησε το μπλε κουμπί.", "Red: will be repaired. Then press the blue button."),
-                     If(tl = Tool.Keep, Lang.T("Σβήσε το κόκκινο από όπου δεν είναι φθορά.", "Rub out the red where there is no damage."),
-                     Lang.T("Σύρε τις άκρες.", "Drag the edges.")))
+        _hint.Text = If(tl = Tool.Original, Lang.T("Βάψε για να επιστρέψει η αρχική φωτογραφία σε εκείνο το σημείο.", "Paint to bring back the original photo in that place."), Lang.T("Σύρε τις άκρες.", "Drag the edges."))
+        If tl = Tool.Original OrElse tl = Tool.Paint Then SetEraser(False)
         _strip.Height = Dip(If(tl = Tool.Paint, 88, 52))
         _strip.Visible = tl <> Tool.Move
         LayoutView()
@@ -535,7 +509,8 @@ Public Class MainForm
             _hint.Bounds = New Rectangle(_autoCrop.Right + Dip(14), Dip(8), Math.Max(Dip(10), _strip.Width - _autoCrop.Right - Dip(24)), Dip(36))
         Else
             _size.Bounds = New Rectangle(x, Dip(6), Dip(170), Dip(40))
-            _hint.Bounds = New Rectangle(_size.Right + Dip(18), Dip(8), Math.Max(Dip(10), _strip.Width - _size.Right - Dip(28)), Dip(36))
+            _eraser.Location = New Point(_size.Right + Dip(14), Dip(8))
+            _hint.Bounds = New Rectangle(_eraser.Right + Dip(18), Dip(8), Math.Max(Dip(10), _strip.Width - _eraser.Right - Dip(28)), Dip(36))
         End If
     End Sub
 
@@ -599,61 +574,32 @@ Public Class MainForm
 
     ' ---------- running ----------
 
-    ''' <summary>True after the user chose to do without SeedVR2; asked again the next time PastTint starts.</summary>
-    Private _small As Boolean
-
-    ''' <summary>The card for SeedVR2, or Nothing without it.</summary>
-    Private Function SeedCard(g As GpuInfo) As GpuInfo
-        Return If(_small, Nothing, g)
-    End Function
-
-    ''' <summary>SeedVR2 is a large download: whoever does not want it can go on with the small models. False = cancelled.</summary>
-    Private Function SeedDecided(g As GpuInfo, recipes As IEnumerable(Of Recipe)) As Boolean
-        If _small OrElse Not recipes.Any(Function(r) r.UsesUpscaler) Then Return True
-        Dim missing = Asset.Missing(SdEngine.Needs(g))
-        If missing.Count = 0 Then Return True
-        Dim size = Fmt.Bytes(missing.Sum(Function(x) x.Size))
-        Dim a = MsgDialog.Ask3(Me, Lang.T("Λήψη του SeedVR2;", "Download SeedVR2?"), Lang.T($"Καθαρίζει και μεγεθύνει πολύ καλύτερα, αλλά είναι μεγάλο: {size}, μία φορά. Αν έχεις το LocalMind, δείξε τον φάκελό του στις ρυθμίσεις για να μην κατέβει ξανά.", $"It cleans and enlarges much better, but it is large: {size}, once. If you have LocalMind, choose its folder in the settings so that it is not downloaded again."),
-                               Lang.T("Χωρίς αυτό", "Without it"), Lang.T("Λήψη", "Download"))
-        If a = DialogResult.Retry Then _small = True
-        Return a = DialogResult.OK OrElse a = DialogResult.Retry
-    End Function
-
-    Private Function Prepared(needs As IEnumerable(Of String)) As Boolean
-        Return DownloadDialog.Ensure(Me, needs.Distinct().ToArray(), Lang.T("Η αποκατάσταση χρειάζεται μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου, χωρίς internet.", "Restoring needs AI models. They are downloaded once; after that everything runs on your computer, without internet."))
+    ''' <summary>True when this PC can run the model and all files are here. Tells the user what is missing.</summary>
+    Private Function Prepared(g As GpuInfo, detail As Boolean) As Boolean
+        Dim needs = SdEngine.Needs(g, detail)
+        If needs.Length = 0 Then
+            MsgDialog.Info(Me, Lang.T("Χρειάζεται πιο δυνατή κάρτα γραφικών", "A stronger graphics card is needed"),
+                           Lang.T("Το μοντέλο που ξανασχεδιάζει τις φωτογραφίες θέλει κάρτα με τουλάχιστον 8 GB μνήμη. Αυτός ο υπολογιστής έχει: ", "The model that redraws the photos needs a card with at least 8 GB of memory. This PC has: ") & If(g Is Nothing, Lang.T("καμία κάρτα", "no card"), $"{g.Name}, {g.VramGb:0.#} GB"))
+            Return False
+        End If
+        Return DownloadDialog.Ensure(Me, needs, Lang.T("Η αποκατάσταση χρειάζεται μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου, χωρίς internet. Αν έχεις το LocalMind, δείξε τον φάκελό του στις ρυθμίσεις για να μην κατέβουν ξανά.", "Restoring needs AI models. They are downloaded once; after that everything runs on your computer, without internet. If you have LocalMind, choose its folder in the settings so that they are not downloaded again."))
     End Function
 
     Private Async Sub RunOne()
         Dim p = _photo
         If p Is Nothing OrElse p.Work Is Nothing OrElse Busy Then Return
-        Dim g = Gpu.Choose(_set.Device)
-        If Not SeedDecided(g, {p.Work.Recipe}) Then Return
-        Dim needs = p.Work.Recipe.Needs(SeedCard(g)).ToList()
-        If p.Work.Marks IsNot Nothing Then needs.Add("lama")
-        If Not Prepared(needs) Then Return
+        Dim g = Gpu.Best()
+        If Not Prepared(g, p.Work.NeedsDetail(p.Work.Recipe)) Then Return
         SetTool(Tool.Move)
+        Dim seed = p.Work.Seed
+        ' nothing left to do: the same photo once more, drawn differently
+        If Not p.Work.NeedsRun() Then p.Work.Seed += 1
         Dim failure As Exception = Nothing
-        Await RunAsync(p, g, 0, Sub(ex) failure = ex)
+        If Not Await RunAsync(p, g, 0, Sub(ex) failure = ex) Then p.Work.Seed = seed
+        UpdateAll()
         If failure IsNot Nothing Then ShowFailure(failure)
         If _closeAfter Then Close()
     End Sub
-
-    Private Sub FreeNets()
-        _idle.Stop()
-        _nets?.Dispose()
-        _nets = Nothing
-    End Sub
-
-    Private Function NetsFor(g As GpuInfo) As Nets
-        Dim index = If(g Is Nothing, -1, g.Index)
-        _idle.Stop()
-        If _nets IsNot Nothing AndAlso _nets.GpuIndex <> index Then FreeNets()
-        If _nets Is Nothing Then _nets = New Nets(index, g IsNot Nothing AndAlso g.VramGb >= 9)
-        ' looked up every time: LocalMind may have been updated or removed
-        _nets.Seed = New SdEngine(SeedCard(g))
-        _nets.Note = ""
-        Return _nets
-    End Function
 
     ''' <summary>Restores one photo. Returns True when it is finished.</summary>
     Private Async Function RunAsync(p As Photo, g As GpuInfo, waiting As Integer, failed As Action(Of Exception)) As Task(Of Boolean)
@@ -672,14 +618,15 @@ Public Class MainForm
                     If _job Is Nothing OrElse s.Text = "" Then Return
                     If Not names.Contains(s.Text) Then names.Add(s.Text)
                     _card.Detail = s.Text
-                    _card.Fraction = Math.Min(0.99, (names.Count - 1 + s.Fraction) / 6)
+                    _card.Fraction = Math.Min(0.99, If(names.Count = 1, s.Fraction * 0.7, 0.7 + s.Fraction * 0.3))
                     _card.Invalidate()
                 End Sub)
             Dim last = 0L, times As New List(Of String)
-            Dim n = NetsFor(g)
+            ' looked up every time: LocalMind may have been updated or removed
+            Dim engine As New SdEngine(g)
             Await Task.Run(Sub()
                                Dim step_ = "", from = 0.0
-                               p.Work.Run(n, Sub(s)
+                               p.Work.Run(engine, Sub(s)
                                                  If s.Text <> step_ Then
                                                      If step_ <> "" Then times.Add($"{step_} {clock.Elapsed.TotalSeconds - from:0.0}")
                                                      step_ = s.Text : from = clock.Elapsed.TotalSeconds
@@ -688,14 +635,11 @@ Public Class MainForm
                                                  last = clock.ElapsedMilliseconds
                                                  report.Report(s)
                                              End Sub, ct)
-                               ' on the processor the memory is needed for other programs
-                               If Not n.OnGpu Then n.Dispose()
                            End Sub)
             ok = True
             p.State = PhotoState.Restored
             Log.Write($"Restored {p.Work.Source.W} x {p.Work.Source.H} in {clock.Elapsed.TotalSeconds:0.0} s on " & If(g Is Nothing, "the processor", g.Name) & ": " & String.Join(", ", times))
-            Dim slow = If(g Is Nothing, {}, Nets.FailedTitles())
-            _took(p) = $" · {clock.Elapsed.TotalSeconds:0.0} " & Lang.T("δευτ. σε ", "s on ") & If(g Is Nothing, Lang.T("επεξεργαστή", "the processor"), g.Name) & If(slow.Length = 0, "", Lang.T(" (στον επεξεργαστή: ", " (on the processor: ") & String.Join(", ", slow) & ")") & If(n.Note = "", "", " (" & n.Note & ")")
+            _took(p) = $" · {clock.Elapsed.TotalSeconds:0.0} " & Lang.T("δευτ. σε ", "s on ") & If(g Is Nothing, Lang.T("επεξεργαστή", "the processor"), g.Name)
         Catch ex As OperationCanceledException
         Catch ex As Exception
             Log.Write("Restoring failed", ex)
@@ -704,7 +648,6 @@ Public Class MainForm
         If own Then
             _job.Dispose()
             _job = Nothing
-            If _nets IsNot Nothing Then _idle.Start()
         End If
         _canvas.Redraw()
         UpdateAll()
@@ -726,11 +669,9 @@ Public Class MainForm
             d.Apply()
             folder = d.Folder
         End Using
-        Dim g = Gpu.Choose(_set.Device)
-        If Not SeedDecided(g, todo.Select(Function(p) If(p.Work Is Nothing, _set.Recipe, p.Work.Recipe))) Then Return
-        Dim needs = todo.SelectMany(Function(p) If(p.Work Is Nothing, _set.Recipe, p.Work.Recipe).Needs(SeedCard(g))).ToList()
-        If todo.Any(Function(p) p.Work?.Marks IsNot Nothing) Then needs.Add("lama")
-        If Not Prepared(needs) Then Return
+        Dim g = Gpu.Best()
+        ' photos that are not open yet may be large ones
+        If Not Prepared(g, todo.Any(Function(p) p.Work Is Nothing OrElse p.Work.NeedsDetail(p.Work.Recipe))) Then Return
         Await BatchAsync(todo, folder, g, True)
     End Sub
 
@@ -778,7 +719,6 @@ Public Class MainForm
         Dim stopped = job.IsCancellationRequested
         _job = Nothing
         job.Dispose()
-        If _nets IsNot Nothing Then _idle.Start()
         _canvas.Redraw()
         UpdateAll()
         If _closeAfter Then
@@ -852,6 +792,7 @@ Public Class MainForm
         _view.Visible = _photos.Count > 0
         _canvas.Locked = Busy
         For Each b In _tools.Values : b.Enabled = has AndAlso Not Busy : Next
+        _tools(Tool.Original).Enabled = has AndAlso Not Busy AndAlso w.HasResult
         _left.Enabled = has AndAlso Not Busy : _right.Enabled = has AndAlso Not Busy
         _undo.Enabled = has AndAlso Not Busy AndAlso _photo.History.CanUndo
         _redo.Enabled = has AndAlso Not Busy AndAlso _photo.History.CanRedo
@@ -860,9 +801,8 @@ Public Class MainForm
         _steps.Enabled = Not Busy
         _open.Enabled = Not Busy : _settings.Enabled = Not Busy : _list.Enabled = Not Busy
         Dim need = has AndAlso w.NeedsRun()
-        _go.Text = If(has AndAlso w.HasResult, If(need, Lang.T("Εφαρμογή αλλαγών", "Apply changes"), Lang.T("Έτοιμη", "Done")), Lang.T("Αποκατάσταση", "Restore"))
-        _go.IconName = If(has AndAlso Not need, "check", "magic")
-        _go.Enabled = has AndAlso need AndAlso Not Busy
+        _go.Text = If(has AndAlso w.HasResult, If(need, Lang.T("Εφαρμογή αλλαγών", "Apply changes"), Lang.T("Άλλη εκδοχή", "Another version")), Lang.T("Αποκατάσταση", "Restore"))
+        _go.Enabled = has AndAlso Not Busy
         _save.Enabled = has AndAlso Not Busy AndAlso (w.HasResult OrElse _photo.Touched)
         _all.Enabled = Not Busy
         _allBox.Visible = _photos.Count > 1 AndAlso Not Busy
@@ -878,8 +818,6 @@ Public Class MainForm
         Dim t = $"{w.Source.W} × {w.Source.H}"
         If Not w.HasResult Then Return t & If(w.Mono, "", If(w.Faded, Lang.T(" · Τα χρώματα έχουν ξεθωριάσει, οπότε η φωτογραφία θα χρωματιστεί από την αρχή.", " · The colours have faded, so the photo will be coloured anew."), Lang.T(" · Έχει ήδη χρώμα, οπότε ο χρωματισμός ξεκινά κλειστός.", " · Already in colour, so colouring starts switched off.")))
         If w.ResultScale > 1 Then t &= $" → {w.Base.W} × {w.Base.H}"
-        If w.Faces IsNot Nothing Then t &= " · " & If(w.Faces.Count = 0, Lang.T("δεν βρέθηκαν πρόσωπα", "no faces found"), If(w.Faces.Count = 1, Lang.T("1 πρόσωπο", "1 face"), w.Faces.Count & Lang.T(" πρόσωπα", " faces")))
-        If w.Recipe.Colorize Then t &= Lang.T(" · Τα χρώματα είναι εκτίμηση του AI, όχι τα πραγματικά.", " · The colours are the AI's guess, not the real ones.")
         Dim took As String = Nothing
         If _took.TryGetValue(_photo, took) Then t &= took
         Return t
@@ -1002,7 +940,6 @@ Public Class MainForm
         If Not e.Cancel AndAlso Program.SelfTest Is Nothing Then
             _set.Maximized = WindowState = FormWindowState.Maximized
             Dim b = If(WindowState = FormWindowState.Normal, Size, RestoreBounds.Size)
-            FreeNets()
             _set.WindowW = b.Width : _set.WindowH = b.Height
             _set.Save()
         End If

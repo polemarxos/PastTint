@@ -52,27 +52,43 @@ Public Class SdEngine
         End Get
     End Property
 
-    ''' <summary>The SeedVR2 that suits the graphics card; empty when the PC can't run it in a sensible time.</summary>
+    ''' <summary>The SeedVR2 that suits the graphics card.</summary>
     Public ReadOnly Property Model As String
         Get
-            Return ModelFor(VramGb)
+            ' cards report a little less than their name says: 12 GB is 11.7 to 12.0
+            Return If(VramGb >= 11, "seed7b", "seed3b")
         End Get
     End Property
 
-    ''' <summary>Only for the self-test: a PC without a card tries the model of small cards.</summary>
-    Friend Shared Property Forced As String
+    ''' <summary>The Qwen-Image Edit 2511 that suits this PC; empty when it can't run it.</summary>
+    Public ReadOnly Property DrawModel As String
+        Get
+            Return DrawModelFor(VramGb, Package = "sd-cuda", GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / CDbl(1L << 30))
+        End Get
+    End Property
 
-    Public Shared Function ModelFor(vramGb As Double) As String
+    ''' <summary>Only for the self-test: a PC without a card uses this small model.</summary>
+    Friend Shared Property Forced As String
+    ''' <summary>Only for the self-test: (input, output, text) instead of the model.</summary>
+    Friend Shared Property Pretend As Action(Of String, String, String)
+
+    Public Shared Function DrawModelFor(vramGb As Double, nvidia As Boolean, ramGb As Double) As String
         If Forced IsNot Nothing Then Return Forced
-        ' cards report a little less than their name says: 12 GB is 11.7 to 12.0
-        If vramGb >= 11 Then Return "seed7b"
-        Return If(vramGb >= 3.5, "seed3b", "")
+        ' 8 GB cards report 7.6 to 8.0
+        If vramGb < 7.3 Then Return ""
+        ' what is already here comes first; the 8-bit files are made for NVIDIA cards
+        If nvidia AndAlso vramGb >= 11 AndAlso Asset.ById("qwen8").IsInstalled() Then Return "qwen8"
+        If Asset.ById("qwen4").IsInstalled() Then Return "qwen4"
+        ' the weights wait in the memory of the PC until the card needs them
+        Return If(nvidia AndAlso vramGb >= 11 AndAlso ramGb >= 30, "qwen8", "qwen4")
     End Function
 
-    ''' <summary>Everything SeedVR2 needs on this PC, or nothing.</summary>
-    Public Shared Function Needs(gpu As GpuInfo) As String()
-        Dim e As New SdEngine(gpu)
-        Return If(e.Model = "", {}, e.Assets().Concat({e.Model, "seedvae"}).ToArray())
+    ''' <summary>Everything that is needed on this PC; nothing when it can't run the model.</summary>
+    Public Shared Function Needs(gpu As GpuInfo, detail As Boolean) As String()
+        Dim e As New SdEngine(gpu), m = e.DrawModel
+        If m = "" Then Return {}
+        Dim l = e.Assets().Concat({m, "qwenlora", "qwenvae", "qwenllm", "qwenvision"})
+        Return If(detail, l.Concat({e.Model, "seedvae"}), l).ToArray()
     End Function
 
     ''' <summary>The largest part of a photo that fits into the memory at once.</summary>
@@ -92,11 +108,47 @@ Public Class SdEngine
 
     ''' <summary>SeedVR2 cleans pictures that already have their final size. All parts of one photo share one loading of the model.</summary>
     Public Sub Restore(files As List(Of (Input As String, Output As String)), folder As String, progress As Action(Of Double), ct As CancellationToken)
+        If Pretend IsNot Nothing Then
+            For Each f In files : File.Copy(f.Input, f.Output) : Next
+            Return
+        End If
         Dim script = Path.Combine(folder, "seedvr2.dgl")
         IO.File.WriteAllText(script, SeedScript(files, Asset.ById(Model).Target(), Asset.ById("seedvae").Target(), OnGpu AndAlso VramGb < 15), New UTF8Encoding(False))
         Dim args As New List(Of String) From {"-M", "dgl", "--script", script, "-v"}
         If Package = "sd-cuda" Then args.AddRange({"--max-vram", "-0.75"})
         Run(args.ToArray(), files.Last().Output, progress, ct)
+    End Sub
+
+    ''' <summary>Draws a picture again with Qwen-Image Edit 2511 and its 8-step Lightning LoRA, with the settings LocalMind uses.</summary>
+    Public Sub Redraw(input As String, output As String, w As Integer, h As Integer, text As String, seed As Integer, progress As Action(Of Double), ct As CancellationToken)
+        If Pretend IsNot Nothing Then
+            For i = 1 To 20
+                ct.ThrowIfCancellationRequested()
+                Thread.Sleep(60)
+                progress?.Invoke(i / 20.0)
+            Next
+            Pretend.Invoke(input, output, text)
+            Return
+        End If
+        Dim lora = Asset.ById("qwenlora").Target(), model_ = Asset.ById(DrawModel).Target()
+        Dim args As New List(Of String) From {
+            "--diffusion-model", model_, "--vae", Asset.ById("qwenvae").Target(),
+            "--llm", Asset.ById("qwenllm").Target(), "--llm_vision", Asset.ById("qwenvision").Target(),
+            "--lora-model-dir", Path.GetDirectoryName(lora), "-p", text & $"<lora:{Path.GetFileNameWithoutExtension(lora)}:1>",
+            "--cfg-scale", "1", "--steps", "8", "--sampling-method", "euler", "--flow-shift", "3",
+            "-W", w.ToString(), "-H", h.ToString(), "--seed", seed.ToString(), "-r", input}
+        If Not OnGpu Then
+            args.AddRange({"--params-backend", "disk"})
+        ElseIf VramGb < 33 Then
+            ' parts of the model wait in the memory of the PC until the card needs them
+            args.Add("--offload-to-cpu")
+            Dim all = New FileInfo(model_).Length + Asset.ById("qwenllm").Size
+            If all > GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 Then args.Add("--mmap")
+            args.Add("--vae-tiling")
+        End If
+        If Package = "sd-cuda" Then args.AddRange({"--attn-type", "off,diffusion=flash", "--max-vram", "-0.75"})
+        args.AddRange({"--conditioning-cache-size", "0", "-o", output, "-v"})
+        Run(args.ToArray(), output, progress, ct)
     End Sub
 
     Friend Shared Function Quote(s As String) As String

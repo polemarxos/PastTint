@@ -110,95 +110,14 @@ Public Class PictureTests
         For i = 0 To g.D.Length - 1 : g.D(i) = CByte(40 + g.D(i) \ 2) : Next
         Assert.Equal((0, 0, 400, 300), g.InnerPart())
     End Sub
-
-    <Fact>
-    Public Sub Grow_and_feather()
-        Dim m(99) As Byte
-        m(55) = 255
-        Assert.Equal(9, Planes.Grow(m, 10, 10, 1).Count(Function(v) v = 255))
-        Dim f = Planes.Feather(m, 10, 10, 1)
-        Assert.Equal(CByte(255), f(55)) : Assert.Equal(CByte(28), f(44)) : Assert.Equal(CByte(0), f(0))
-        ' a picture smaller than the brush must not fail
-        Planes.Feather(New Byte() {255, 0}, 2, 1, 5) : Planes.Grow(New Byte() {255, 0}, 2, 1, 5)
-    End Sub
-
-    <Fact>
-    Public Sub Curves_stretch_a_faded_photo_and_leave_an_even_one()
-        Dim p = Gradient(300, 300)
-        For i = 0 To p.D.Length - 1 : p.D(i) = CByte(90 + p.D(i) \ 4) : Next
-        Dim c = Work.Curves(p, 1)
-        Assert.True(c(0)(92) < 20) : Assert.True(c(0)(150) > 235)
-        Assert.Equal(CByte(140), Work.Curves(p, 0)(1)(140))
-        Assert.Equal(CByte(77), Work.Curves(Plain(50, 50, 77), 1)(1)(77))
-    End Sub
 End Class
 
 Public Class LogicTests
     <Fact>
-    Public Sub Aligning_a_face_that_already_fits_changes_nothing()
-        Dim m = FaceRestorer.Align({192.98138, 239.94708, 318.90277, 240.1936, 256.63416, 314.01935, 201.26117, 371.41043, 313.08905, 371.15118})
-        Assert.Equal(1.0, m.A, 6) : Assert.Equal(0.0, m.B, 6) : Assert.Equal(0.0, m.C, 4) : Assert.Equal(0.0, m.D, 4)
-    End Sub
-
-    <Fact>
-    Public Sub Aligning_undoes_turn_size_and_shift()
-        Dim t = {192.98138, 239.94708, 318.90277, 240.1936, 256.63416, 314.01935, 201.26117, 371.41043, 313.08905, 371.15118}
-        Dim p(9) As Double, an = 0.4, k = 0.3
-        For i = 0 To 4
-            p(i * 2) = k * (Math.Cos(an) * t(i * 2) - Math.Sin(an) * t(i * 2 + 1)) + 70
-            p(i * 2 + 1) = k * (Math.Sin(an) * t(i * 2) + Math.Cos(an) * t(i * 2 + 1)) - 20
-        Next
-        Dim m = FaceRestorer.Align(p)
-        For i = 0 To 4
-            Assert.Equal(t(i * 2), m.A * p(i * 2) - m.B * p(i * 2 + 1) + m.C, 4)
-            Assert.Equal(t(i * 2 + 1), m.B * p(i * 2) + m.A * p(i * 2 + 1) + m.D, 4)
-        Next
-    End Sub
-
-    <Fact>
-    Public Sub The_same_face_is_kept_once()
-        Dim l = New List(Of Face) From {New Face With {.X = 0, .Y = 0, .W = 100, .H = 100, .Score = 0.8}, New Face With {.X = 5, .Y = 5, .W = 100, .H = 100, .Score = 0.9}, New Face With {.X = 300, .Y = 0, .W = 90, .H = 90, .Score = 0.75}}
-        Dim r = FaceFinder.Best(l)
-        Assert.Equal({0.9, 0.75}, r.Select(Function(f) f.Score))
-    End Sub
-
-    <Fact>
-    Public Sub User_marks_win_over_the_automatic_ones()
-        Dim found = New Byte(99) {}, user = New Byte(99) {}
-        found(55) = 250 : user(55) = 2 : user(0) = 1
-        Dim m = ScratchFinder.Mask(found, user, 10, 10, 0.5)
-        Assert.Equal(CByte(0), m(55)) : Assert.Equal(CByte(255), m(0)) : Assert.Equal(CByte(255), m(54))
-    End Sub
-
-    <Fact>
-    Public Sub Wide_marks_spare_the_mouth()
-        Const N As Integer = 1000
-        Dim found(N * N - 1) As Byte
-        For y = 450 To 500 : For x = 0 To N - 1 : found(y * N + x) = 255 : Next : Next
-        Dim f As New Face With {.Points = {400, 250, 600, 250, 500, 350, 425, 475, 575, 475}}
-        Dim a = ScratchFinder.Mask(found, Nothing, N, N, 0.5, 1), b = ScratchFinder.Mask(found, Nothing, N, N, 0.5, 1, New List(Of Face) From {f})
-        Assert.Equal(CByte(255), a(506 * N + 500)) : Assert.Equal(CByte(255), b(506 * N + 10))
-        Assert.Equal(CByte(0), b(506 * N + 500)) : Assert.Equal(CByte(255), b(475 * N + 500))
-        Assert.Equal(1.0, ScratchFinder.Severity(found)) : Assert.Equal(0.0, ScratchFinder.Severity(New Byte(99) {}))
-    End Sub
-
-    <Fact>
     Public Sub Recipe_values_are_limited()
-        Dim r As New Recipe With {.Scale = 3, .Grain = 9, .ColorModel = "x", .Warmth = Double.NaN}
+        Dim r As New Recipe With {.Scale = 3, .Saturation = 9, .Warmth = Double.NaN}
         r.Fix()
-        Assert.Equal((1, 1.0, "vivid", 0.0), (r.Scale, r.Grain, r.ColorModel, r.Warmth))
-    End Sub
-
-    <Fact>
-    Public Sub Every_need_is_a_known_file()
-        For Each m In Recipe.ColorModels
-            For Each gpu In {Nothing, New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}, New GpuInfo With {.Name = "AMD Radeon", .VramBytes = 8L << 30}}
-                For Each id In New Recipe With {.ColorModel = m}.Needs(gpu)
-                    Dim a = Asset.ById(id)
-                    Assert.Equal(64, a.Sha256.Length) : Assert.StartsWith("https://", a.Url)
-                Next
-            Next
-        Next
+        Assert.Equal((1, 1.6, 0.0), (r.Scale, r.Saturation, r.Warmth))
     End Sub
 
     <Fact>
@@ -232,19 +151,104 @@ Public Class LogicTests
     End Sub
 End Class
 
-''' <summary>Real networks on a real photo. Only where the folder in PASTTINT_MODELS has the model files.</summary>
-Public Class NetworkTests
+Public Class EngineTests
+
+    Private Shared Function Card(name As String, gb As Double) As GpuInfo
+        Return New GpuInfo With {.Name = name, .VramBytes = CLng(gb * (1L << 30))}
+    End Function
+
     <Fact>
-    Public Sub The_model_follows_the_memory_of_the_card()
-        Assert.Equal("seed7b", SdEngine.ModelFor(15.9)) : Assert.Equal("seed7b", SdEngine.ModelFor(11.8))
-        Assert.Equal("seed3b", SdEngine.ModelFor(8)) : Assert.Equal("", SdEngine.ModelFor(2)) : Assert.Equal("", SdEngine.ModelFor(0))
-        Assert.DoesNotContain("seedvae", New Recipe().Needs(Nothing))
-        Assert.Contains("sd-vulkan", New Recipe().Needs(New GpuInfo With {.Name = "AMD Radeon", .VramBytes = 8L << 30}))
+    Public Sub The_model_follows_the_card_and_the_memory()
+        Assert.Equal("qwen8", SdEngine.DrawModelFor(15.6, True, 32)) : Assert.Equal("qwen4", SdEngine.DrawModelFor(15.6, True, 16))
+        Assert.Equal("qwen4", SdEngine.DrawModelFor(15.9, False, 64)) : Assert.Equal("qwen4", SdEngine.DrawModelFor(7.8, True, 64))
+        Assert.Equal("", SdEngine.DrawModelFor(6, True, 64)) : Assert.Empty(SdEngine.Needs(Nothing, True))
+        Assert.Contains("sd-vulkan", SdEngine.Needs(Card("AMD Radeon", 16), False))
+        Assert.Contains("seed7b", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), True))
+        Assert.DoesNotContain("seedvae", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), False))
         For Each c In {("NVIDIA GeForce RTX 5070 Ti", 581.57, "cuda13"), ("NVIDIA GeForce RTX 5070 Ti", 572.1, "cuda12"), ("NVIDIA GeForce RTX 4080", 581.57, "cuda12"), ("Quadro RTX 5000", 581.57, "cuda12")}
             Assert.Equal(c.Item3, LocalMindEngine.KindFor(c.Item1, c.Item2))
         Next
     End Sub
 
+    <Fact>
+    Public Sub Every_file_has_an_address_and_a_checksum()
+        For Each a In Asset.All
+            Assert.Equal(64, a.Sha256.Length) : Assert.StartsWith("https://", a.Url) : Assert.True(a.Size > 0)
+        Next
+        For Each g In {Card("NVIDIA GeForce RTX 5070 Ti", 15.6), Card("AMD Radeon", 8), Card("NVIDIA GeForce RTX 3060", 12)}
+            For Each id In SdEngine.Needs(g, True) : Assert.NotNull(Asset.ById(id)) : Next
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub The_prompt_follows_the_colour_switch()
+        Assert.Contains("realistic colors", Prompt.Words(True, True)) : Assert.Contains("black and white", Prompt.Words(False, False))
+        Assert.Contains("Keep the colors", Prompt.Words(False, True)) : Assert.DoesNotContain("black and white", Prompt.Words(False, True))
+        For Each s In {Prompt.Words(True, False), Prompt.Words(False, False)} : Assert.Contains("animal", s) : Assert.DoesNotContain("""", s) : Next
+    End Sub
+
+    <Fact>
+    Public Sub Drawing_size_is_one_megapixel()
+        For Each s In {(370, 557), (4000, 3000), (655, 1024), (16147, 2477)}
+            Dim d = Redrawer.DrawSize(s.Item1, s.Item2)
+            Assert.Equal((0, 0), (d.W Mod 32, d.H Mod 32)) : Assert.InRange(CDbl(d.W) * d.H, 700000.0, 1150000.0)
+        Next
+        Assert.False(Redrawer.NeedsDetail(832, 1248, 740, 1114)) : Assert.True(Redrawer.NeedsDetail(1184, 896, 4000, 3000))
+    End Sub
+
+    <Fact>
+    Public Sub Parts_cover_everything()
+        For Each n In {500, 1024, 1025, 3000}
+            Dim p = Redrawer.Parts(n, 1024, 96)
+            Assert.Equal(0, p(0)) : Assert.True(p.Last() + 1024 >= n)
+            For i = 1 To p.Length - 1 : Assert.True(p(i - 1) + 1024 - p(i) >= 95) : Next
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub A_shifted_picture_is_moved_back()
+        Dim a As New Pic(320, 240), b As New Pic(320, 240)
+        Dim v = Function(x As Integer, y As Integer) CByte(128 + 60 * Math.Sin(x / 23.0) * Math.Cos(y / 17.0) + 50 * Math.Sin((x + 2 * y) / 41.0))
+        For y = 0 To 239 : For x = 0 To 319 : For c = 0 To 2
+            a.D((y * 320 + x) * 3 + c) = v(x, y) : b.D((y * 320 + x) * 3 + c) = v(x - 8, y + 4)
+        Next : Next : Next
+        Dim place = Mixing.Locate(a, b), r = Mixing.MoveBack(b, place), o = (120 * 320 + 160) * 3
+        Assert.InRange(place.Dx * 320, 7.0, 9.0) : Assert.InRange(place.Dy * 320, -5.0, -3.0)
+        Assert.InRange(CInt(r.D(o)), a.D(o) - 6, a.D(o) + 6)
+    End Sub
+
+    <Fact>
+    Public Sub Whole_run_with_a_pretended_model()
+        Dim asked = ""
+        SdEngine.Pretend = Sub(i, o, text)
+                               asked = text
+                               Dim p = Png.Load(i)
+                               For k = 0 To p.D.Length - 1 Step 3 : p.D(k + 2) = CByte(Math.Min(255, p.D(k + 2) + 40)) : Next
+                               Png.Save(p, o)
+                           End Sub
+        Try
+            Dim w As New Work(PictureTests.Gradient(370, 557), New Recipe), e As New SdEngine(Nothing)
+            Assert.True(w.Small AndAlso w.Recipe.Scale = 2 AndAlso w.NeedsRun() AndAlso Not w.HasResult)
+            w.Run(e, Nothing, CancellationToken.None)
+            Assert.Equal((740, 1114, 2), (w.Base.W, w.Base.H, w.ResultScale))
+            Assert.False(w.NeedsRun()) : Assert.Contains("color photo", asked)
+            Dim plain = w.Result()
+            ' the original comes back in one place: its brightness, not its tint
+            Brush.Original(w, 185, 280, 40, False)
+            Dim r = w.Result(), inside = (560 * 740 + 370) * 3, outside = (100 * 740 + 100) * 3
+            Assert.Equal(plain.D(outside), r.D(outside)) : Assert.False(w.NeedsRun())
+            Assert.InRange(CInt(r.D(inside)), plain.D(inside) - 8, plain.D(inside) + 8)
+            Brush.Original(w, 185, 280, 60, True)
+            Assert.Equal(plain.D, w.Result().D)
+            ' another version, and another size without drawing again
+            w.Seed += 1 : Assert.True(w.NeedsRun()) : w.Seed -= 1
+            asked = "" : w.Recipe.Scale = 4 : w.Run(e, Nothing, CancellationToken.None)
+            Assert.Equal((1480, ""), (w.Base.W, asked))
+            w.Recipe.Colorize = False : w.Run(e, Nothing, CancellationToken.None) : Assert.Contains("black and white", asked)
+        Finally
+            SdEngine.Pretend = Nothing
+        End Try
+    End Sub
     <Fact>
     Public Sub Models_and_engine_of_LocalMind_are_used()
         Dim old = Paths.BaseDir, dir = Directory.CreateTempSubdirectory("pt-").FullName
@@ -275,33 +279,6 @@ Public Class NetworkTests
     End Sub
 
     <Fact>
-    Public Sub Cracks_everywhere_are_not_repaired_with_wide_marks()
-        ' a net of cracks: wide marks would cover nearly everything
-        Dim net_(400 * 400 - 1) As Byte, folds(400 * 400 - 1) As Byte
-        For y = 0 To 399
-            For x = 0 To 399
-                If x Mod 16 < 4 OrElse y Mod 16 < 4 Then net_(y * 400 + x) = 255
-                If Math.Abs(x - y) < 6 OrElse Math.Abs(y - 200) < 5 Then folds(y * 400 + x) = 255
-            Next
-        Next
-        Assert.True(ScratchFinder.IsCracked(net_, 400, 400))
-        Assert.True(ScratchFinder.Severity(folds) = 1.0 AndAlso Not ScratchFinder.IsCracked(folds, 400, 400))
-        Assert.False(ScratchFinder.IsCracked(New Byte(400 * 400 - 1) {}, 400, 400))
-        Assert.Equal(1056, ScratchFinder.CrackSide(New Pic(370, 557), True)) : Assert.Equal(600, ScratchFinder.CrackSide(New Pic(300, 200), True))
-        Assert.Equal(1536, ScratchFinder.CrackSide(New Pic(4000, 3000), True))
-    End Sub
-
-    <Fact>
-    Public Sub The_median_leaves_out_thin_lines()
-        Dim a(60 * 50 - 1) As Byte
-        For i = 0 To a.Length - 1 : a(i) = CByte(If(i Mod 60 = 30, 250, If(i Mod 60 < 30, 80, 120))) : Next
-        Dim m = Planes.Median(a, 60, 50, 5)
-        For y = 0 To 49
-            Assert.Equal(80, CInt(m(y * 60 + 10))) : Assert.Equal(120, CInt(m(y * 60 + 50))) : Assert.InRange(CInt(m(y * 60 + 30)), 80, 120)
-        Next
-    End Sub
-
-    <Fact>
     Public Sub Png_files_come_back_the_same()
         Dim p = PictureTests.Gradient(37, 23), f = Path.GetTempFileName()
         For i = 0 To p.D.Length - 1 Step 7 : p.D(i) = CByte(i Mod 251) : Next
@@ -310,59 +287,6 @@ Public Class NetworkTests
         File.Delete(f)
         Dim real = Environment.GetEnvironmentVariable("PASTTINT_PNG")          ' one written by the engine, and the same as ppm
         If Not String.IsNullOrEmpty(real) Then Assert.Equal(ReadPpm(real & ".ppm").D, Png.Load(real).D)
-    End Sub
-
-    <Fact>
-    Public Sub A_curve_can_be_undone()
-        Dim curve(255) As Byte
-        For v = 0 To 255 : curve(v) = CByte(Math.Clamp((v - 40) * 255 \ 120, 0, 255)) : Next
-        Dim back = SeedCleaner.Inverse(curve)
-        For v = 41 To 159 : Assert.InRange(back(curve(v)), v - 0.6F, v + 0.6F) : Next
-        For v = 1 To 255 : Assert.True(back(v) >= back(v - 1)) : Next
-    End Sub
-
-    <Fact>
-    Public Sub Brightness_comes_back_and_what_changed_is_taken_from_the_true_picture()
-        Dim t = PictureTests.Gradient(300, 200), y = PictureTests.Gradient(300, 200)
-        For i = 0 To y.D.Length - 1 : y.D(i) = CByte(Math.Min(255, y.D(i) * 0.7 + 60)) : Next
-        Dim m = SeedCleaner.MatchTones(t, y, True)
-        For Each i In {30000, 90150, 150300} : Assert.InRange(CInt(m.D(i)), t.D(i) - 5, t.D(i) + 5) : Next
-        ' a dark spot (a moustache) that is missing in the cleaned picture
-        Dim real = PictureTests.Plain(300, 200, 180), clean = PictureTests.Plain(300, 200, 184)
-        For yy = 90 To 109 : For xx = 100 To 139 : For c = 0 To 2 : real.D((yy * 300 + xx) * 3 + c) = 60 : Next : Next : Next
-        SeedCleaner.KeepTrue(clean, real, 1, {New Face With {.X = 200, .Y = 40, .W = 40, .H = 50}}, 1)
-        Assert.Equal(60, CInt(clean.D((100 * 300 + 120) * 3)))
-        Assert.Equal(184, CInt(clean.D((20 * 300 + 20) * 3)))
-        Assert.Equal(180, CInt(clean.D((65 * 300 + 220) * 3)))
-    End Sub
-
-    <Fact>
-    Public Sub Whole_run()
-        Dim folder = Environment.GetEnvironmentVariable("PASTTINT_MODELS")
-        If String.IsNullOrEmpty(folder) Then Return
-        Paths.BaseDir = folder
-        If Environment.GetEnvironmentVariable("PASTTINT_SEED") = "1" Then SdEngine.Forced = "seed3b"
-        Dim inp = Environment.GetEnvironmentVariable("PASTTINT_IN"), out = Environment.GetEnvironmentVariable("PASTTINT_OUT")
-        For Each f In Directory.GetFiles(inp, "*.ppm").OrderBy(Function(x) x)
-            Dim w As New Work(ReadPpm(f), New Recipe With {.Scale = CInt(If(Environment.GetEnvironmentVariable("PASTTINT_SCALE"), "1"))})
-            Dim part = w.Source.InnerPart()
-            w.Crop(part.X, part.Y, part.W, part.H)
-            Dim clock = Stopwatch.StartNew(), last = "", log_ = New List(Of String)
-            Using n As New Nets(-1) With {.Seed = If(Environment.GetEnvironmentVariable("PASTTINT_SEED") = "1", New SdEngine(Nothing), Nothing)}
-                w.Run(n, Sub(r)
-                             If r.Text <> last Then log_.Add($"{clock.Elapsed.TotalSeconds:0.0} {r.Text}") : last = r.Text
-                         End Sub, CancellationToken.None)
-            End Using
-            log_.Add($"{clock.Elapsed.TotalSeconds:0.0} end; mono {w.Mono}, part {part}, faces {If(w.Faces, New List(Of Face)).Count} usable {If(w.Faces, New List(Of Face)).Where(AddressOf FaceRestorer.Usable).Count()}")
-            Assert.False(w.NeedsRun())
-            Dim t = Stopwatch.StartNew()
-            Dim res = w.Result()
-            log_.Add($"rendered {res.W} x {res.H} in {t.ElapsedMilliseconds} ms")
-            WritePpm(res, Path.Combine(out, Path.GetFileName(f)))
-            WritePpm(w.Source, Path.Combine(out, "src-" & Path.GetFileName(f)))
-            WritePpm(w.Repaired, Path.Combine(out, "rep-" & Path.GetFileName(f)))
-            File.WriteAllLines(Path.Combine(out, Path.GetFileName(f) & ".txt"), log_)
-        Next
     End Sub
 
     Private Shared Function ReadPpm(f As String) As Pic
@@ -378,13 +302,4 @@ Public Class NetworkTests
         For i = 0 To v(1) * v(2) - 1 : For c = 0 To 2 : p.D(i * 3 + c) = b(pos + i * 3 + 2 - c) : Next : Next
         Return p
     End Function
-
-    Private Shared Sub WritePpm(p As Pic, f As String)
-        Using fs = File.Create(f)
-            fs.Write(Text.Encoding.ASCII.GetBytes($"P6{vbLf}{p.W} {p.H}{vbLf}255{vbLf}"))
-            Dim r(p.D.Length - 1) As Byte
-            For i = 0 To p.W * p.H - 1 : For c = 0 To 2 : r(i * 3 + c) = p.D(i * 3 + 2 - c) : Next : Next
-            fs.Write(r)
-        End Using
-    End Sub
 End Class

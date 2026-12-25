@@ -21,25 +21,23 @@ Public Module Tester
         _out = Path.GetFullPath(outDir)
         Directory.CreateDirectory(_out)
         Say(True, "graphics cards: " & String.Join(", ", Gpu.List().Select(Function(g) $"{g.Index} {g.Name} {g.VramGb:0.0} GB")))
-        Try
-            If Not opts.Contains("nonet") Then
-                Dim ids = Recipe.ColorModels.SelectMany(Function(m) New Recipe With {.ColorModel = m}.Needs(Nothing)).Distinct().ToArray()
-                Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
-                Say(Asset.Missing(ids).Count = 0, "models downloaded")
-            End If
-        Catch ex As Exception
-            Say(False, ex.ToString())
-        End Try
-        If Not opts.Contains("nonet") Then
+        If opts.Contains("real") Then
             Try
-                SeedWorks(photos)
+                RealRun(photos)
             Catch ex As Exception
-                Say(False, "SeedVR2: " & ex.ToString())
-            Finally
-                SdEngine.Forced = Nothing
-                LocalMindModels.Folder = ""
+                Say(False, ex.ToString())
             End Try
+            Return If(_failed = 0, 0, 2)
         End If
+        ' the real model needs a graphics card or hours: here the windows are tested, with a simple picture change in its place
+        SdEngine.Pretend = Sub(input, output, text)
+                               Dim p = Png.Load(input).Clone()
+                               For i = 0 To p.D.Length - 1 Step 3
+                                   Dim v = CInt(p.D(i + 1))
+                                   p.D(i) = Pic.ToByte(v * 1.5F) : p.D(i + 1) = Pic.ToByte(v * 1.7F) : p.D(i + 2) = Pic.ToByte(v * 1.9F)
+                               Next
+                               Png.Save(p, output)
+                           End Sub
         For Each look In {(True, True), (False, False)}
             Theme.Dark = look.Item1
             Lang.Greek = look.Item2
@@ -54,49 +52,41 @@ Public Module Tester
     End Function
 
     ''' <summary>
-    ''' SeedVR2 on the processor with a small part of a photo: with the app's own engine, and then with the CUDA 13 engine and the
-    ''' models of a pretended LocalMind, as on a PC with an RTX 50 card.
+    ''' The real models on the processor, at a small size: Qwen-Image Edit 2511 with the app's own engine, then SeedVR2 with the
+    ''' CUDA 13 engine and the files of a pretended LocalMind, as on a PC with an RTX 50 card. Takes one to four hours.
     ''' </summary>
-    Private Sub SeedWorks(photos As String)
-        SdEngine.Forced = "seed3b"
-        Dim ids = New Recipe().Needs(Nothing)
-        Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
-        Say(ids.Contains("sd-cpu") AndAlso ids.Contains("seed3b") AndAlso Asset.Missing(ids).Count = 0, "SeedVR2 downloaded")
-        Dim part = PhotoFiles.Load(Path.Combine(photos, "officers.jpg")).Crop(290, 170, 176, 208)
-        Dim go = Sub(name As String, gpu As GpuInfo, scale As Integer)
-                     Dim w As New Work(part, New Recipe With {.Scale = scale})
-                     Dim note = "", clock = Stopwatch.StartNew()
-                     Task.Run(Sub()
-                                  Using n As New Nets(-1) With {.Seed = New SdEngine(gpu)}
-                                      w.Run(n, Nothing, CancellationToken.None)
-                                      note = n.Note
-                                  End Using
-                              End Sub).GetAwaiter().GetResult()
-                     PhotoFiles.Save(w.Result(), Path.Combine(_out, "seed-" & name & ".png"), Path.Combine(photos, "officers.jpg"), scale)
-                     Say(note = "" AndAlso w.Base.W = part.W * scale AndAlso Not w.NeedsRun(), $"SeedVR2, {name}: {w.Base.W} x {w.Base.H} in {clock.Elapsed.TotalSeconds:0} s {note}")
-                 End Sub
-        go("own", Nothing, 1)
-        ' a photo must also come out when the engine can't work
-        Dim broken As New SdEngine(New GpuInfo With {.Name = "AMD test", .VramBytes = 8L << 30})
-        Using n As New Nets(-1) With {.Seed = broken}
-            Dim w As New Work(part, New Recipe With {.Faces = False, .Colorize = False})
-            w.Run(n, Nothing, CancellationToken.None)
-            Say(n.Note <> "" AndAlso w.HasResult AndAlso w.NeedsRun(), "without an engine the small network takes over: " & n.Note)
-        End Using
+    Private Sub RealRun(photos As String)
+        SdEngine.Forced = "qwen2"
+        Redrawer.TestPixels = 416 * 416
+        Dim get_ = Sub(ids As String())
+                       Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
+                       Say(Asset.Missing(ids).Count = 0, "downloaded: " & String.Join(", ", ids))
+                   End Sub
+        get_(SdEngine.Needs(Nothing, False))
+        Dim file_ = Path.Combine(photos, "officers.jpg")
+        Dim w As New Work(PhotoFiles.Load(file_).Crop(60, 150, 640, 640), New Recipe)
+        w.Recipe.Scale = 1
+        Dim clock = Stopwatch.StartNew()
+        Task.Run(Sub() w.Run(New SdEngine(Nothing), Nothing, CancellationToken.None)).GetAwaiter().GetResult()
+        Png.Save(w.Source, Path.Combine(_out, "real-source.png"))
+        Png.Save(w.Drawn, Path.Combine(_out, "real-drawn.png"))
+        Png.Save(w.Result(), Path.Combine(_out, "real-result.png"))
+        Say(w.HasResult AndAlso Not w.NeedsRun(), $"drawn {w.Drawn.W} x {w.Drawn.H} in {clock.Elapsed.TotalMinutes:0} min")
         Dim mind = Path.Combine(_out, "LocalMind")
         If Not Directory.Exists(mind) Then Return
-        ' the models move to LocalMind: they must be found there and not be downloaded again
+        ' SeedVR2 3B lies in LocalMind: it must be found there and not be downloaded again
+        get_({"seed3b", "seedvae"})
         Dim store = Path.Combine(mind, "Models", "Images")
         Directory.CreateDirectory(store)
         For Each id In {"seed3b", "seedvae"} : File.Move(Asset.ById(id).Target(), Path.Combine(store, "other-name-" & id & ".safetensors")) : Next
         LocalMindModels.Folder = mind
-        Dim card As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
-        Dim e As New SdEngine(card)
+        Dim e As New SdEngine(New GpuInfo With {.Name = "NVIDIA GeForce RTX 5050", .VramBytes = 8L << 30})
         Say(e.Shared_ IsNot Nothing AndAlso e.Shared_.Flavor = "cuda13", "CUDA 13 engine of LocalMind found: " & e.Shared_?.Tag)
-        Say(Asset.Missing(New Recipe().Needs(card)).Count = 0, "nothing to download when LocalMind has it")
-        go("localmind", card, 2)
-        SdEngine.Forced = Nothing
-        Say(SdEngine.ModelFor(15.9) = "seed7b" AndAlso New Recipe().Needs(card).Contains("seed7b"), "16 GB: SeedVR2 7B")
+        Say(Asset.Missing({"seed3b", "seedvae"}).Count = 0, "nothing to download when LocalMind has it")
+        Dim part = w.Drawn.Crop(96, 0, 192, 192), big As Pic = Nothing
+        Task.Run(Sub() big = Redrawer.Enlarge(e, part, 384, 384, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
+        Png.Save(big, Path.Combine(_out, "real-enlarged.png"))
+        Say(big.W = 384, "enlarged with SeedVR2")
     End Sub
 
     Private Sub Wait(ms As Integer)
@@ -162,11 +152,11 @@ Public Module Tester
                 Dim clock = Stopwatch.StartNew()
                 Dim run_ = f.TestRun(Nothing, Sub(ex) failure = ex)
                 If i = 0 Then
-                    Wait(5000)
+                    Wait(400)
                     Shot(f, tag & "-2-working")
                 End If
                 Dim ended = Finish(run_, 1500)
-                Say(ended AndAlso run_.Result AndAlso w.HasResult AndAlso Not w.NeedsRun(), $"restored {f.Photos(i).Name} {w.Source.W} x {w.Source.H} in {clock.Elapsed.TotalSeconds:0} s, {If(w.Faces?.Count, 0)} faces" & If(failure Is Nothing, "", failure.ToString()))
+                Say(ended AndAlso run_.Result AndAlso w.HasResult AndAlso Not w.NeedsRun(), $"restored {f.Photos(i).Name} {w.Source.W} x {w.Source.H} in {clock.Elapsed.TotalSeconds:0} s" & If(failure Is Nothing, "", failure.ToString()))
                 Wait(300)
                 Shot(f, tag & "-3-result-" & i)
                 Dim draw = Stopwatch.StartNew()
@@ -190,8 +180,17 @@ Public Module Tester
             f.TestUndo(False)
             Say(undone AndAlso Not painted.D.AsSpan().SequenceEqual(before.D) AndAlso p.Work.Result().D.AsSpan().SequenceEqual(painted.D), "paint, undo, redo")
             f.TestUndo(True)
-            f.TestTool(Tool.Repair)
-            Shot(f, tag & "-5-repair")
+            ' the original comes back where it is painted, and only there
+            f.TestTool(Tool.Original)
+            p.History.Begin(p.Work, True, False)
+            Brush.Original(p.Work, src.W * 0.5, src.H * 0.3, src.W * 0.15, False)
+            p.History.Commit(p.Work)
+            f.TestCanvas.Redraw()
+            Dim brought = p.Work.Result(), at_ = (CInt(src.H * 0.3) * p.Work.ResultScale * brought.W + CInt(src.W * 0.5) * p.Work.ResultScale) * 3
+            f.TestCanvas.TestHover(New Point(f.TestCanvas.Width \ 2, f.TestCanvas.Height \ 3))
+            Shot(f, tag & "-5-original")
+            f.TestUndo(True)
+            Say(brought.D(3000) = before.D(3000) AndAlso p.Work.Result().D.AsSpan().SequenceEqual(before.D) AndAlso Not brought.D.AsSpan().SequenceEqual(before.D), "original brush and undo")
             For Each ext In {"jpg", "png", "tif"}
                 Dim target = Path.Combine(_out, tag & "-saved." & ext)
                 Dim t = f.TestSave(target)

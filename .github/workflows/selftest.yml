@@ -1,7 +1,8 @@
 name: Self-test and screenshots
 
-# On a real Windows machine: starts PastTint with --selftest, which downloads the models, restores the test photos, paints,
-# crops, saves, opens every window and takes pictures. The machines have no graphics card, so DirectML is not covered here.
+# On a real Windows machine: starts PastTint with --selftest, which restores the test photos (with a
+# simple picture change instead of the model), paints, crops, saves, opens every window and takes pictures.
+# The real models run in real.yml.
 on:
   workflow_dispatch:
   push:
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   selftest:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -41,19 +42,6 @@ jobs:
       - name: Larger screen for the pictures
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - name: The CUDA 13 engine of LocalMind
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $dir = Join-Path $pwd 'selftest\LocalMind\Engine\sd\cuda13'
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          $a = gh release view engines-cuda13 -R polemarxos/LocalMind --json assets | ConvertFrom-Json | ForEach-Object assets | Where-Object name -like 'sd-*-bin-win-cuda13-x64.zip'
-          $new = $a | Sort-Object updatedAt | Select-Object -Last 1
-          gh release download engines-cuda13 -R polemarxos/LocalMind -p $new.name -O engine.zip
-          Expand-Archive engine.zip $dir
-          Remove-Item engine.zip
-          Set-Content "$dir\version.txt" "engines-cuda13/$($new.name)"
       - name: Run
         shell: pwsh
         run: |
@@ -61,7 +49,7 @@ jobs:
           New-Item -ItemType Directory -Force $out | Out-Null
           $p = Start-Process publish\PastTint.exe -ArgumentList @('--selftest', $out, (Join-Path $pwd 'tests\photos')) -PassThru
           $null = $p.Handle
-          $done = $p.WaitForExit(4200000)
+          $done = $p.WaitForExit(1200000)
           if (-not $done) { Stop-Process $p -Force }
           Copy-Item publish\pasttint.log $out -ErrorAction SilentlyContinue
           Get-ChildItem publish -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200

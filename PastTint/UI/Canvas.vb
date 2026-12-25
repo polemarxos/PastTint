@@ -6,8 +6,7 @@ Imports System.Windows.Forms
 
 Public Enum Tool
     Move
-    Repair
-    Keep
+    Original
     Paint
     Crop
 End Enum
@@ -175,10 +174,8 @@ Public Class Canvas
             _buf = New Integer(r.Width * r.Height - 1) {}
         End If
         Dim sc = _work.ResultScale
-        Dim marking = _tool = Tool.Repair OrElse _tool = Tool.Keep
-        ' damage is easier to see in the original
-        Dim split = If(_showOriginal OrElse marking, r.Width, If(Comparing(), SplitX() - r.X, 0))
-        _work.Render(_buf, r.Width, r.Height, (r.X - _ox) / _zoom * sc, (r.Y - _oy) / _zoom * sc, sc / _zoom, split, marking)
+        Dim split = If(_showOriginal, r.Width, If(Comparing(), SplitX() - r.X, 0))
+        _work.Render(_buf, r.Width, r.Height, (r.X - _ox) / _zoom * sc, (r.Y - _oy) / _zoom * sc, sc / _zoom, split)
         Dim d = _bmp.LockBits(New Rectangle(0, 0, r.Width, r.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb)
         Marshal.Copy(_buf, 0, d.Scan0, _buf.Length)
         _bmp.UnlockBits(d)
@@ -229,7 +226,7 @@ Public Class Canvas
     End Sub
 
     Private Function IsBrush() As Boolean
-        Return _tool = Tool.Repair OrElse _tool = Tool.Keep OrElse _tool = Tool.Paint
+        Return _tool = Tool.Original OrElse _tool = Tool.Paint
     End Function
 
     ' ---------- crop ----------
@@ -324,7 +321,7 @@ Public Class Canvas
                 _last = ToPhoto(e.Location)
                 _grey = Brush.GreyAt(_work.Source, Math.Clamp(_last.X, 0, _work.Source.W - 1), Math.Clamp(_last.Y, 0, _work.Source.H - 1))
                 Dab(_last)
-                Touched()
+                Redraw()
             ElseIf Comparing() AndAlso Math.Abs(e.X - SplitX()) < Dip(16) Then
                 _splitting = True
             Else
@@ -346,13 +343,8 @@ Public Class Canvas
             LabColor.FromRgb(BrushColor.R, BrushColor.G, BrushColor.B, l, a, b)
             Brush.Paint(_work, p.X, p.Y, r, CSByte(Math.Clamp(a, -127, 127)), CSByte(Math.Clamp(b, -127, 127)), Erasing, If(Smart AndAlso Not Erasing, 0.2, 1), _grey)
         Else
-            Brush.Mark(_work, p.X, p.Y, Math.Max(0.6, r), CByte(If(_tool = Tool.Repair, 1, 2)))
+            Brush.Original(_work, p.X, p.Y, Math.Max(0.6, r), Erasing)
         End If
-    End Sub
-
-    Private Sub Touched()
-        If _tool <> Tool.Paint Then _work.MarksChanged()
-        Redraw()
     End Sub
 
     Protected Overrides Sub OnMouseMove(e As MouseEventArgs)
@@ -376,7 +368,7 @@ Public Class Canvas
             For i = 1 To n
                 Dab(New PointF(CSng(_last.X + (p.X - _last.X) * i / n), CSng(_last.Y + (p.Y - _last.Y) * i / n)))
             Next
-            If n > 0 Then _last = p : Touched()
+            If n > 0 Then _last = p : Redraw()
         ElseIf _cropGrip >= 0 Then
             MoveCrop(ToPhoto(e.Location))
         Else
