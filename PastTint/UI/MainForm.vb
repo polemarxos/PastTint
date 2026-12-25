@@ -518,7 +518,7 @@ Public Class MainForm
             If IsDisposed Then Return
             If peak IsNot Nothing AndAlso peak Is _peak AndAlso _job IsNot Nothing Then peak.Raise(now_)
             ' small windows: the highest values are only in the tip
-            Dim t = MemoryInfo.Summary(now_, If(_view.Width < Dip(860), Nothing, _peak))
+            Dim t = MemoryInfo.Summary(now_, If(_view.Width < Dip(780), Nothing, _peak))
             If t = _memory.Text Then Return
             _memory.Text = t
             _tips.SetToolTip(_memory, Lang.T("Μνήμη που χρησιμοποιεί τώρα όλος ο υπολογιστής, όχι μόνο το PastTint.", "Memory that the whole PC uses now, not only PastTint.") &
