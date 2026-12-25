@@ -33,11 +33,22 @@ Public Module Redrawer
             Dim place = Mixing.Locate(input, drawn)
             Log.Write($"Redrawn at {size.W} x {size.H}, seed {seed}: likeness {place.Still:0.000} to {place.Likeness:0.000}, moved {place.Dx * size.W:0.0} / {place.Dy * size.W:0.0} px, zoom {place.Zoom:0.000}")
             ' a very damaged photo says little about its exact place: then nothing is moved
-            If place.Likeness >= 0.6 AndAlso place.Likeness > place.Still + 0.005 Then drawn = Mixing.MoveBack(drawn, place)
+            If place.Likeness >= 0.6 AndAlso place.Likeness > place.Still + 0.005 Then drawn = Mixing.MoveBack(drawn, place, EdgeFill(input, Mixing.MoveBack(drawn, place)))
             Return If(ownColours, Mixing.MatchColors(input, drawn), drawn)
         Finally
             Remove(folder)
         End Try
+    End Function
+
+    ''' <summary>For an edge that the model left out when it moved the picture: the photo with the brightness and the colours of the redrawn picture.</summary>
+    Public Function EdgeFill(photo As Pic, moved As Pic) As Pic
+        Dim light = Tones(photo, moved), r As New Pic(photo.W, photo.H)
+        Dim soft = moved.Resize(Math.Max(2, moved.W \ 24), Math.Max(2, moved.H \ 24)).Resize(moved.W, moved.H)
+        For i = 0 To r.D.Length - 1 Step 3
+            Dim y = light(Pic.ToByte(CSng(Pic.Luma(photo.D(i), photo.D(i + 1), photo.D(i + 2))))), s = Pic.Luma(soft.D(i), soft.D(i + 1), soft.D(i + 2))
+            For c = 0 To 2 : r.D(i + c) = Pic.ToByte(CSng(CDbl(y) + soft.D(i + c) - s)) : Next
+        Next
+        Return r
     End Function
 
     ''' <summary>Brings the redrawn picture to the wanted size.</summary>

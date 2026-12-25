@@ -219,6 +219,14 @@ Public Class EngineTests
         Dim place = Mixing.Locate(a, b), r = Mixing.MoveBack(b, place), o = (120 * 320 + 160) * 3
         Assert.InRange(place.Dx * 320, 7.0, 9.0) : Assert.InRange(place.Dy * 320, -5.0, -3.0)
         Assert.InRange(CInt(r.D(o)), a.D(o) - 6, a.D(o) + 6)
+        ' the edge that the model left out comes from the photo, not from streaks
+        Dim filled = Mixing.MoveBack(b, place, Redrawer.EdgeFill(a, r)), off = 0.0, streaks = 0.0
+        For y = 20 To 219 : For x = 316 To 319
+            Dim i = (y * 320 + x) * 3
+            off += Math.Abs(CInt(filled.D(i)) - a.D(i)) : streaks += Math.Abs(CInt(r.D(i)) - a.D(i))
+        Next : Next
+        Dim edge = $"{off} {streaks}"
+        Assert.True(off < streaks, edge)
     End Sub
 
     <Fact>
