@@ -41,9 +41,15 @@ Public Class SdEngine
         Return If(package = "sd-cuda", {"sd-cuda", "sd-cudart"}, {package})
     End Function
 
-    ''' <summary>What has to be downloaded for the engine: nothing when LocalMind's is used.</summary>
+    ''' <summary>What has to be downloaded for the engine: nothing when LocalMind's or ZoomClear's is used.</summary>
     Public Function Assets() As String()
-        Return If(Shared_ Is Nothing, AssetsFor(Package), {})
+        Return If(Shared_ Is Nothing AndAlso OtherFolder() Is Nothing, AssetsFor(Package), {})
+    End Function
+
+    ''' <summary>ZoomClear's copy of the same engine, when PastTint has none of its own.</summary>
+    Private Function OtherFolder() As String
+        Dim ids = AssetsFor(Package)
+        Return If(Asset.Missing(ids).Count = 0, Nothing, LocalMindModels.PackageFolder(ids))
     End Function
 
     Public ReadOnly Property OnGpu As Boolean
@@ -97,7 +103,7 @@ Public Class SdEngine
 
     Private Function Exe() As String
         If Shared_ IsNot Nothing AndAlso File.Exists(Shared_.Exe) Then Return Shared_.Exe
-        Dim dir = Path.Combine(Paths.Tools, Asset.ById(Package).Folder)
+        Dim dir = If(OtherFolder(), Path.Combine(Paths.Tools, Asset.ById(Package).Folder))
         Dim hit = Directory.GetFiles(dir, If(OperatingSystem.IsWindows(), "sd-cli.exe", "sd-cli"), SearchOption.AllDirectories).FirstOrDefault()
         If hit Is Nothing Then Throw New FileNotFoundException(Lang.T("Λείπει η μηχανή AI.", "The AI engine is missing."))
         Return hit

@@ -7,6 +7,7 @@ Public Class SettingsDialog
 
     Private ReadOnly _lang As New Choice, _theme As New Choice
     Private ReadOnly _mind As Label
+    Private ReadOnly _tip As New ToolTip
     Private _folder As String
     Private ReadOnly _set As AppSettings
 
@@ -20,7 +21,7 @@ Public Class SettingsDialog
         _theme.Add("dark", Lang.T("Σκούρα", "Dark")) : _theme.Add("light", Lang.T("Φωτεινή", "Light"))
         _theme.Value = If(settings.Dark, "dark", "light")
         _folder = LocalMindModels.Folder
-        AddLabel("LocalMind", 24, 131, 170, 24, False, 9.5F, True)
+        AddLabel(Lang.T("Κοινά μοντέλα", "Shared models"), 24, 131, 170, 24, False, 9.5F, True)
         _mind = AddLabel("", 200, 132, 200, 22, True, 9)
         _mind.AutoEllipsis = True
         Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(124)}
@@ -28,7 +29,7 @@ Public Class SettingsDialog
         _mind.Width = pick.Left - Dip(210)
         AddHandler pick.Click, Sub() ChooseMind()
         Body.Controls.Add(pick)
-        AddLabel(Lang.T("Μοντέλα και μηχανή AI που έχει ήδη το LocalMind χρησιμοποιούνται από εκεί.", "Models and the AI engine that LocalMind already has are used from there."), 200, 162, 336, 40, True, 8.5F)
+        AddLabel(Lang.T("Μοντέλα και μηχανή AI που έχουν ήδη το LocalMind ή το ZoomClear χρησιμοποιούνται από εκεί.", "Models and the AI engine that LocalMind or ZoomClear already have are used from there."), 200, 162, 336, 40, True, 8.5F)
         ShowMind()
         AddLabel(Lang.T("Χώρος στον δίσκο", "Disk space"), 24, 214, 170, 24, False, 9.5F, True)
         Dim tools = Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length)
@@ -47,13 +48,16 @@ Public Class SettingsDialog
     End Sub
 
     Private Sub ShowMind()
-        Dim r = If(_folder <> "", LocalMindModels.RootsOf(_folder), LocalMindModels.Roots())
+        ' the chosen folder first, then the ones PastTint finds by itself
+        Dim r = LocalMindModels.RootsOf(_folder).Concat(LocalMindModels.Roots()).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+        Dim apps = {"LocalMind", "ZoomClear"}.Where(Function(n) r.Any(Function(x) x.Contains(n, StringComparison.OrdinalIgnoreCase))).ToList()
         Dim engine = LocalMindEngine.Find(Gpu.Best())
-        _mind.Text = If(r.Count = 0, Lang.T("Δεν βρέθηκε", "Not found"), If(engine Is Nothing, "", engine.Title & " · ") & r(0))
+        _mind.Text = If(r.Count = 0, Lang.T("Δεν βρέθηκαν", "Not found"), If(apps.Count = 0, r(0), String.Join(", ", apps)) & If(engine Is Nothing, "", " · " & engine.Title))
+        _tip.SetToolTip(_mind, String.Join(vbCrLf, r))
     End Sub
 
     Private Sub ChooseMind()
-        Using d As New FolderBrowserDialog With {.UseDescriptionForTitle = True, .Description = Lang.T("Ο φάκελος του LocalMind ή ο φάκελος με τα μοντέλα του", "LocalMind's folder, or the folder with its models")}
+        Using d As New FolderBrowserDialog With {.UseDescriptionForTitle = True, .Description = Lang.T("Ο φάκελος του LocalMind ή του ZoomClear, ή ο φάκελος με τα μοντέλα τους", "The folder of LocalMind or ZoomClear, or the folder with their models")}
             Dim now = LocalMindModels.Roots().FirstOrDefault()
             If now IsNot Nothing Then d.InitialDirectory = now
             If d.ShowDialog(Me) <> DialogResult.OK Then Return
@@ -63,7 +67,7 @@ Public Class SettingsDialog
                 Return
             End If
         End Using
-        MsgDialog.Info(Me, Lang.T("Δεν βρέθηκαν μοντέλα εκεί", "No models were found there"), Lang.T("Διάλεξε τον φάκελο που περιέχει το LocalMind.exe ή τον φάκελο όπου αποθηκεύει τα μοντέλα του.", "Choose the folder that contains LocalMind.exe, or the folder where it stores its models."))
+        MsgDialog.Info(Me, Lang.T("Δεν βρέθηκαν μοντέλα εκεί", "No models were found there"), Lang.T("Διάλεξε τον φάκελο που περιέχει το LocalMind.exe ή το ZoomClear.exe, ή τον φάκελο με τα μοντέλα τους.", "Choose the folder that contains LocalMind.exe or ZoomClear.exe, or the folder with their models."))
     End Sub
 
     Private Sub Row(y As Integer, caption As String, c As Choice)

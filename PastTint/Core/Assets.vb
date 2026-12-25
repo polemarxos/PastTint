@@ -20,7 +20,7 @@ Public Class Asset
     Public Property Extract As Dictionary(Of String, String)
     Public Property FileName As String
 
-    ''' <summary>LocalMind may already have this file.</summary>
+    ''' <summary>LocalMind or ZoomClear may already have this file.</summary>
     Public Property InLocalMind As Boolean
     ''' <summary>A zip whose files all go into the folder.</summary>
     Public Property UnpackAll As Boolean
@@ -38,6 +38,11 @@ Public Class Asset
             If f.Exists AndAlso f.Length = Size Then Return True
             Return InLocalMind AndAlso LocalMindModels.Find(Me) IsNot Nothing
         End If
+        Return IsUnpackedIn(dir)
+    End Function
+
+    ''' <summary>For archives: every file is in this folder, in exactly this version.</summary>
+    Public Function IsUnpackedIn(dir As String) As Boolean
         Dim marker = Path.Combine(dir, Id & ".ok")
         If Not File.Exists(marker) OrElse File.ReadAllText(marker).Trim() <> Sha256 Then Return False
         Return UnpackAll OrElse Extract.Values.All(Function(v) File.Exists(Path.Combine(dir, v)))

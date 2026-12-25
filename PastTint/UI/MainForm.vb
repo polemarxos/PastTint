@@ -624,7 +624,7 @@ Public Class MainForm
                            Lang.T("Το μοντέλο που ξανασχεδιάζει τις φωτογραφίες θέλει κάρτα με τουλάχιστον 6 GB μνήμη. Αυτός ο υπολογιστής έχει: ", "The model that redraws the photos needs a card with at least 6 GB of memory. This PC has: ") & If(g Is Nothing, Lang.T("καμία κάρτα", "no card"), $"{g.Name}, {g.VramGb:0.#} GB"))
             Return False
         End If
-        Return DownloadDialog.Ensure(Me, needs, Lang.T("Η αποκατάσταση χρειάζεται μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου, χωρίς internet. Αν έχεις το LocalMind, δείξε τον φάκελό του στις ρυθμίσεις για να μην κατέβουν ξανά.", "Restoring needs AI models. They are downloaded once; after that everything runs on your computer, without internet. If you have LocalMind, choose its folder in the settings so that they are not downloaded again."))
+        Return DownloadDialog.Ensure(Me, needs, Lang.T("Η αποκατάσταση χρειάζεται μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου, χωρίς internet. Αν έχεις το LocalMind ή το ZoomClear και δεν βρέθηκαν, δείξε τον φάκελό τους στις ρυθμίσεις για να μην κατέβουν ξανά.", "Restoring needs AI models. They are downloaded once; after that everything runs on your computer, without internet. If you have LocalMind or ZoomClear and they were not found, choose their folder in the settings so that they are not downloaded again."))
     End Function
 
     Private Async Sub RunOne()

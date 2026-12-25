@@ -316,6 +316,40 @@ Public Class EngineTests
     End Sub
 
     <Fact>
+    Public Sub Models_and_engine_of_ZoomClear_are_used()
+        Dim old = Paths.BaseDir, dir = Directory.CreateTempSubdirectory("pt-").FullName
+        Dim amd As New GpuInfo With {.Name = "AMD Radeon RX 7600", .VramBytes = 8L << 30}
+        Try
+            Paths.BaseDir = Path.Combine(dir, "PastTint")
+            Dim zoom = Path.Combine(dir, "ZoomClear 1.2"), models = Path.Combine(zoom, "tools", "models"), engine = Path.Combine(zoom, "tools", "sd-vulkan")
+            For Each d In {models, engine} : Directory.CreateDirectory(d) : Next
+            Dim put = Sub(name As String, size As Long)
+                          File.WriteAllText(Path.Combine(models, name), "x") : File.WriteAllText(Path.Combine(models, name & ".lmfix"), size.ToString())
+                      End Sub
+            For Each id In {"qwenvae", "qwenllm", "qwenvision", "qwenlora"} : put(Asset.ById(id).FileName, Asset.ById(id).Size) : Next
+            ' another model of nearly the same size is not taken for the official one
+            put("other_int8_convrot.safetensors", 7256784368)
+            Dim exe = Path.Combine(engine, If(OperatingSystem.IsWindows(), "sd-cli.exe", "sd-cli"))
+            File.WriteAllText(exe, "")
+            Assert.Equal({"sd-vulkan", "qwen4", "qwenlora", "qwenvae", "qwenllm", "qwenvision"}, Asset.Missing(SdEngine.Needs(amd, False)).Select(Function(a) a.Id).ToArray())
+            ' found by its name, next to PastTint
+            LocalMindModels.Search()
+            Assert.Equal({"sd-vulkan", "qwen4"}, Asset.Missing(SdEngine.Needs(amd, False)).Select(Function(a) a.Id).ToArray())
+            Assert.False(Asset.ById("qwen8").IsInstalled())
+            File.WriteAllText(Path.Combine(engine, "sd-vulkan.ok"), Asset.ById("sd-vulkan").Sha256)
+            Assert.Equal({"qwen4"}, Asset.Missing(SdEngine.Needs(amd, False)).Select(Function(a) a.Id).ToArray())
+            Assert.Equal(engine, LocalMindModels.PackageFolder({"sd-vulkan"}))
+            ' an engine of another version is not used
+            File.WriteAllText(Path.Combine(engine, "sd-vulkan.ok"), "other")
+            Assert.Null(LocalMindModels.PackageFolder({"sd-vulkan"}))
+        Finally
+            Directory.Delete(dir, True)
+            LocalMindModels.Search()
+            Paths.BaseDir = old
+        End Try
+    End Sub
+
+    <Fact>
     Public Sub Png_files_come_back_the_same()
         Dim p = PictureTests.Gradient(37, 23), f = Path.GetTempFileName()
         For i = 0 To p.D.Length - 1 Step 7 : p.D(i) = CByte(i Mod 251) : Next
