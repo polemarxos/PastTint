@@ -271,6 +271,31 @@ Public Module Planes
         Return o
     End Function
 
+    ''' <summary>The middle value of the (2r+1) x (2r+1) pixels around each one.</summary>
+    Public Function Median(a As Byte(), w As Integer, h As Integer, r As Integer) As Byte()
+        Dim o(a.Length - 1) As Byte, half = ((2 * r + 1) * (2 * r + 1)) \ 2
+        Threading.Tasks.Parallel.For(0, h,
+            Sub(y)
+                Dim hist(255) As Integer, below = 0, v = 0          ' below = how many are darker than v
+                Dim put = Sub(x As Integer, sign As Integer)
+                              Dim xx = Math.Clamp(x, 0, w - 1)
+                              For j = y - r To y + r
+                                  Dim q = a(Math.Clamp(j, 0, h - 1) * w + xx)
+                                  hist(q) += sign
+                                  If q < v Then below += sign
+                              Next
+                          End Sub
+                For x = -r To r : put(x, 1) : Next
+                For x = 0 To w - 1
+                    While below > half : v -= 1 : below -= hist(v) : End While
+                    While below + hist(v) <= half : below += hist(v) : v += 1 : End While
+                    o(y * w + x) = CByte(v)
+                    put(x - r, -1) : put(x + r + 1, 1)
+                Next
+            End Sub)
+        Return o
+    End Function
+
     ''' <summary>Softens the edge of a mask but keeps the marked pixels fully marked.</summary>
     Public Function Feather(m As Byte(), w As Integer, h As Integer, r As Integer) As Byte()
         If r < 1 Then Return DirectCast(m.Clone(), Byte())

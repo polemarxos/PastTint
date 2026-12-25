@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Photos covered with cracks no longer lose the people in them. The repair marked so much around every crack that it filled in most of the picture; now each crack is repaired by itself, at double size for small photos.
+
 ## 1.2.0
 
 - Cleaning and enlarging with SeedVR2 instead of Real-ESRGAN: scratches, grain and blur go away much better in clothes, walls and sky. Faces, and every place where it would change what the photo shows, keep the careful cleaning.

@@ -19,6 +19,8 @@ Public Class Work
     ' results
     Public Property Found As Byte()
     Public Property Mask As Byte()
+    ''' <summary>Covered with cracks: each one is repaired by itself, without wide marks.</summary>
+    Public Property Cracked As Boolean
     Public Property Repaired As Pic
     Public Property Base As Pic
     Public Property Faced As Pic
@@ -83,7 +85,7 @@ Public Class Work
             If r.Repair Then FindDamage(nets)
             ct.ThrowIfCancellationRequested()
             Dim t = Lang.T("Επιδιόρθωση φθορών", "Repairing damage")
-            Dim bad = If(r.Repair, ScratchFinder.Severity(Found), 0)
+            Dim bad = If(r.Repair, Badness(), 0), side = If(r.Repair AndAlso Cracked, ScratchFinder.CrackSide(Source, nets.OnGpu), 0)
             If bad > 0 AndAlso Features Is Nothing Then
                 ' a first quick repair, only to see where the faces are
                 say(t, 0)
@@ -95,12 +97,12 @@ Public Class Work
             repaired_ = Source
             If m IsNot Nothing Then
                 say(t, 0.2)
-                repaired_ = Inpainter.Fill(nets, Source, m, bad, Sub(f) say(t, If(bad > 0, 0.2 + f * 0.4, f)), ct)
-                If bad > 0 Then
+                repaired_ = Inpainter.Fill(nets, Source, m, bad, Sub(f) say(t, If(bad > 0 OrElse Cracked, 0.2 + f * 0.4, f)), ct, side)
+                If bad > 0 OrElse side > 0 Then
                     ' what still looks like a fold is repaired once more
-                    Dim rest = ScratchFinder.Find(nets, repaired_)
+                    Dim rest = If(side > 0, ScratchFinder.FindCracks(nets, repaired_), ScratchFinder.Find(nets, repaired_))
                     Dim again = ScratchFinder.Mask(rest, If(Marks Is Nothing, Nothing, Marks.Select(Function(v) If(v = 2, v, CByte(0))).ToArray()), Source.W, Source.H, r.Sensitivity, bad, Features)
-                    repaired_ = Inpainter.Fill(nets, repaired_, again, bad, Sub(f) say(t, 0.7 + f * 0.3), ct)
+                    repaired_ = Inpainter.Fill(nets, repaired_, again, bad, Sub(f) say(t, 0.7 + f * 0.3), ct, side)
                 End If
             End If
             base_ = Nothing
@@ -151,14 +153,21 @@ Public Class Work
     Public Sub FindDamage(nets As Nets)
         If _findKey = _stamp.ToString() AndAlso Found IsNot Nothing Then Return
         Found = ScratchFinder.Find(nets, Source)
+        Cracked = ScratchFinder.IsCracked(Found, Source.W, Source.H)
+        If Cracked Then Found = ScratchFinder.FindCracks(nets, Source)
+        Log.Write($"Damage: {ScratchFinder.Severity(Found) * 100:0} %{If(Cracked, ", covered with cracks", "")}")
         _findKey = _stamp.ToString()
     End Sub
+
+    Private Function Badness() As Double
+        Return If(Cracked, 0, ScratchFinder.Severity(Found))
+    End Function
 
     ''' <summary>What would be repaired now, or Nothing.</summary>
     Public Function CurrentMask(r As Recipe) As Byte()
         Dim key = _findKey & "|" & r.Repair & "|" & r.Sensitivity.ToString("0.00") & "|" & _marksStamp & "|" & _stamp
         If key <> _maskKey Then
-            Mask = If((r.Repair AndAlso Found IsNot Nothing) OrElse Marks IsNot Nothing, ScratchFinder.Mask(If(r.Repair, Found, Nothing), Marks, Source.W, Source.H, r.Sensitivity, If(r.Repair, ScratchFinder.Severity(Found), 0), Features), Nothing)
+            Mask = If((r.Repair AndAlso Found IsNot Nothing) OrElse Marks IsNot Nothing, ScratchFinder.Mask(If(r.Repair, Found, Nothing), Marks, Source.W, Source.H, r.Sensitivity, If(r.Repair, Badness(), 0), Features), Nothing)
             _maskKey = key
         End If
         Return Mask
@@ -174,6 +183,7 @@ Public Class Work
         Source = p
         _stamp += 1
         Found = Nothing
+        Cracked = False
         Faces = Nothing
         Features = Nothing
         Drop()

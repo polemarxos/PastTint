@@ -275,6 +275,33 @@ Public Class NetworkTests
     End Sub
 
     <Fact>
+    Public Sub Cracks_everywhere_are_not_repaired_with_wide_marks()
+        ' a net of cracks: wide marks would cover nearly everything
+        Dim net_(400 * 400 - 1) As Byte, folds(400 * 400 - 1) As Byte
+        For y = 0 To 399
+            For x = 0 To 399
+                If x Mod 16 < 4 OrElse y Mod 16 < 4 Then net_(y * 400 + x) = 255
+                If Math.Abs(x - y) < 6 OrElse Math.Abs(y - 200) < 5 Then folds(y * 400 + x) = 255
+            Next
+        Next
+        Assert.True(ScratchFinder.IsCracked(net_, 400, 400))
+        Assert.True(ScratchFinder.Severity(folds) = 1.0 AndAlso Not ScratchFinder.IsCracked(folds, 400, 400))
+        Assert.False(ScratchFinder.IsCracked(New Byte(400 * 400 - 1) {}, 400, 400))
+        Assert.Equal(1056, ScratchFinder.CrackSide(New Pic(370, 557), True)) : Assert.Equal(600, ScratchFinder.CrackSide(New Pic(300, 200), True))
+        Assert.Equal(1536, ScratchFinder.CrackSide(New Pic(4000, 3000), True))
+    End Sub
+
+    <Fact>
+    Public Sub The_median_leaves_out_thin_lines()
+        Dim a(60 * 50 - 1) As Byte
+        For i = 0 To a.Length - 1 : a(i) = CByte(If(i Mod 60 = 30, 250, If(i Mod 60 < 30, 80, 120))) : Next
+        Dim m = Planes.Median(a, 60, 50, 5)
+        For y = 0 To 49
+            Assert.Equal(80, CInt(m(y * 60 + 10))) : Assert.Equal(120, CInt(m(y * 60 + 50))) : Assert.InRange(CInt(m(y * 60 + 30)), 80, 120)
+        Next
+    End Sub
+
+    <Fact>
     Public Sub Png_files_come_back_the_same()
         Dim p = PictureTests.Gradient(37, 23), f = Path.GetTempFileName()
         For i = 0 To p.D.Length - 1 Step 7 : p.D(i) = CByte(i Mod 251) : Next

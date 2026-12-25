@@ -16,6 +16,51 @@ Public Module ScratchFinder
         Return a
     End Function
 
+    ''' <summary>
+    ''' For a photo that is covered with cracks: the same as Find, but large enough to see each crack by itself, and only where the
+    ''' photo really is lighter or darker than around it.
+    ''' </summary>
+    Public Function FindCracks(nets As Nets, p As Pic) As Byte()
+        Dim side = CrackSide(p, nets.OnGpu), a = Look(nets, p, side), k = side / CDbl(Math.Max(p.W, p.H))
+        Dim cw = Math.Max(1, CInt(p.W * k)), ch = Math.Max(1, CInt(p.H * k)), s = p.Resize(cw, ch)
+        Dim grey(cw * ch - 1) As Byte
+        For i = 0 To grey.Length - 1 : grey(i) = Pic.ToByte(Pic.Luma(s.D(i * 3), s.D(i * 3 + 1), s.D(i * 3 + 2))) : Next
+        Dim around = Planes.Median(grey, cw, ch, 15)
+        For y = 0 To p.H - 1
+            For x = 0 To p.W - 1
+                Dim i = y * p.W + x
+                If a(i) = 0 OrElse a(i) > 217 Then Continue For
+                Dim most = 0
+                ' every small pixel that this one covers
+                For yy = CInt(Fix(y * k)) To Math.Min(ch - 1, Math.Max(CInt(Fix(y * k)), CInt(Math.Ceiling((y + 1) * k)) - 1))
+                    For xx = CInt(Fix(x * k)) To Math.Min(cw - 1, Math.Max(CInt(Fix(x * k)), CInt(Math.Ceiling((x + 1) * k)) - 1))
+                        most = Math.Max(most, Math.Abs(CInt(grey(yy * cw + xx)) - around(yy * cw + xx)))
+                    Next
+                Next
+                If most <= 10 Then a(i) = 0
+            Next
+        Next
+        Return a
+    End Function
+
+    ''' <summary>The size at which cracks are looked for and filled: small photos are enlarged for it.</summary>
+    Public Function CrackSide(p As Pic, big As Boolean) As Integer
+        Dim side = Math.Max(p.W, p.H)
+        Return Math.Clamp(side, Math.Min(1056, side * 2), If(big, 1536, 1056))
+    End Function
+
+    ''' <summary>
+    ''' True when repairing with wide marks would fill so much of the photo that people in it could disappear.
+    ''' </summary>
+    Public Function IsCracked(found As Byte(), w As Integer, h As Integer) As Boolean
+        Dim bad = Severity(found)
+        If bad <= 0 Then Return False
+        Return Mask(found, Nothing, w, h, 0.5, bad).Count(Function(v) v <> 0) > MostFilled * w * h
+    End Function
+
+    ''' <summary>A print with many folds reaches 0.35 and is best with wide marks; one covered with cracks 0.6 and more.</summary>
+    Private Const MostFilled As Double = 0.45
+
     Private Function Look(nets As Nets, p As Pic, side As Integer) As Byte()
         Dim k = side / CDbl(Math.Max(p.W, p.H))
         Dim w = Math.Max(16, CInt(p.W * k / 16) * 16), h = Math.Max(16, CInt(p.H * k / 16) * 16)
@@ -111,12 +156,14 @@ End Module
 Public Module Inpainter
     Private Const N As Integer = 512
 
-    Public Function Fill(nets As Nets, p As Pic, mask As Byte(), severity As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
+    Public Function Fill(nets As Nets, p As Pic, mask As Byte(), severity As Double, progress As Action(Of Double), ct As CancellationToken, Optional side As Integer = 0) As Pic
         If Not mask.Any(Function(v) v <> 0) Then Return p
         ' a badly damaged photo is repaired at 512 pixels: the network then sees all of it at once and invents fewer folds
         Dim k = Math.Min(1.0, If(severity >= 0.5, 512.0, 2048.0) / Math.Max(p.W, p.H))
+        ' cracks are filled at the size where they were found
+        If side > 0 Then k = side / CDbl(Math.Max(p.W, p.H))
         Dim w = Math.Max(1, CInt(p.W * k)), h = Math.Max(1, CInt(p.H * k))
-        Dim work = If(k < 1, p.Resize(w, h), p.Clone())
+        Dim work = If(k <> 1, p.Resize(w, h), p.Clone())
         Dim m(w * h - 1) As Byte
         For y = 0 To p.H - 1
             Dim yy = Math.Min(h - 1, CInt(Fix(y * CDbl(h) / p.H)))
@@ -124,6 +171,14 @@ Public Module Inpainter
                 If mask(y * p.W + x) <> 0 Then m(yy * w + Math.Min(w - 1, CInt(Fix(x * CDbl(w) / p.W)))) = 255
             Next
         Next
+        If k > 1 Then
+            For y = 0 To h - 1
+                Dim yy = Math.Min(p.H - 1, CInt(Fix(y / k)))
+                For x = 0 To w - 1
+                    If mask(yy * p.W + Math.Min(p.W - 1, CInt(Fix(x / k)))) <> 0 Then m(y * w + x) = 255
+                Next
+            Next
+        End If
         Dim total = 0
         For Each v In m : If v <> 0 Then total += 1
         Next
