@@ -159,9 +159,13 @@ Public Class EngineTests
 
     <Fact>
     Public Sub The_model_follows_the_card_and_the_memory()
-        Assert.Equal("qwen8", SdEngine.DrawModelFor(15.6, True, 32)) : Assert.Equal("qwen4", SdEngine.DrawModelFor(15.6, True, 16))
-        Assert.Equal("qwen4", SdEngine.DrawModelFor(15.9, False, 64)) : Assert.Equal("qwen4", SdEngine.DrawModelFor(7.8, True, 64))
-        Assert.Equal("", SdEngine.DrawModelFor(6, True, 64)) : Assert.Empty(SdEngine.Needs(Nothing, True))
+        For Each c In {(15.6, True, 32, "auto", "qwen8"), (11.8, True, 32, "auto", "qwen8"), (11.8, True, 24, "auto", "qwen4"), (15.9, False, 64, "auto", "qwen4"),
+                       (11.8, True, 16, "auto", "light8"), (7.8, True, 64, "auto", "light8"), (7.8, False, 64, "auto", "light4"), (5.8, True, 32, "auto", "light4"), (4.0, True, 64, "auto", ""),
+                       (15.6, True, 32, "2.1", "light8"), (7.8, True, 32, "2511", "qwen4"), (15.6, True, 64, "2511", "qwen8")}
+            Assert.Equal(c.Item5, SdEngine.DrawModelFor(c.Item1, c.Item2, c.Item3, c.Item4))
+        Next
+        Assert.Empty(SdEngine.Needs(Nothing, True))
+        Assert.Equal({"light8", "lightlora", "lightvae", "lightllm", "lightvision"}, SdEngine.Needs(Card("NVIDIA GeForce RTX 5050", 7.8), False).Where(Function(x) x.StartsWith("light")).ToArray())
         Assert.Contains("sd-vulkan", SdEngine.Needs(Card("AMD Radeon", 16), False))
         Assert.Contains("seed7b", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), True))
         Assert.DoesNotContain("seedvae", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), False))

@@ -579,7 +579,7 @@ Public Class MainForm
         Dim needs = SdEngine.Needs(g, detail)
         If needs.Length = 0 Then
             MsgDialog.Info(Me, Lang.T("Χρειάζεται πιο δυνατή κάρτα γραφικών", "A stronger graphics card is needed"),
-                           Lang.T("Το μοντέλο που ξανασχεδιάζει τις φωτογραφίες θέλει κάρτα με τουλάχιστον 8 GB μνήμη. Αυτός ο υπολογιστής έχει: ", "The model that redraws the photos needs a card with at least 8 GB of memory. This PC has: ") & If(g Is Nothing, Lang.T("καμία κάρτα", "no card"), $"{g.Name}, {g.VramGb:0.#} GB"))
+                           Lang.T("Το μοντέλο που ξανασχεδιάζει τις φωτογραφίες θέλει κάρτα με τουλάχιστον 6 GB μνήμη. Αυτός ο υπολογιστής έχει: ", "The model that redraws the photos needs a card with at least 6 GB of memory. This PC has: ") & If(g Is Nothing, Lang.T("καμία κάρτα", "no card"), $"{g.Name}, {g.VramGb:0.#} GB"))
             Return False
         End If
         Return DownloadDialog.Ensure(Me, needs, Lang.T("Η αποκατάσταση χρειάζεται μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου, χωρίς internet. Αν έχεις το LocalMind, δείξε τον φάκελό του στις ρυθμίσεις για να μην κατέβουν ξανά.", "Restoring needs AI models. They are downloaded once; after that everything runs on your computer, without internet. If you have LocalMind, choose its folder in the settings so that they are not downloaded again."))
@@ -597,6 +597,15 @@ Public Class MainForm
         Dim failure As Exception = Nothing
         If Not Await RunAsync(p, g, 0, Sub(ex) failure = ex) Then p.Work.Seed = seed
         UpdateAll()
+        If TryCast(failure, EngineException)?.Memory AndAlso Not _closeAfter AndAlso Not SdEngine.IsLight(New SdEngine(g).DrawModel) Then
+            ' from now on the lighter model; it can be changed back in the settings
+            Log.Write("Not enough memory for 2511, changing to Qwen-Image 2.1")
+            _set.Model = "2.1"
+            _set.Save()
+            SdEngine.Choice = "2.1"
+            RunOne()
+            Return
+        End If
         If failure IsNot Nothing Then ShowFailure(failure)
         If _closeAfter Then Close()
     End Sub
@@ -638,7 +647,7 @@ Public Class MainForm
                            End Sub)
             ok = True
             p.State = PhotoState.Restored
-            Log.Write($"Restored {p.Work.Source.W} x {p.Work.Source.H} in {clock.Elapsed.TotalSeconds:0.0} s on " & If(g Is Nothing, "the processor", g.Name) & ": " & String.Join(", ", times))
+            Log.Write($"Restored {p.Work.Source.W} x {p.Work.Source.H} with {engine.DrawModel} in {clock.Elapsed.TotalSeconds:0.0} s on " & If(g Is Nothing, "the processor", g.Name) & ": " & String.Join(", ", times))
             _took(p) = $" · {clock.Elapsed.TotalSeconds:0.0} " & Lang.T("δευτ. σε ", "s on ") & If(g Is Nothing, Lang.T("επεξεργαστή", "the processor"), g.Name)
         Catch ex As OperationCanceledException
         Catch ex As Exception

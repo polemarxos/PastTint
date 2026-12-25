@@ -82,6 +82,8 @@ End Module
 Public Class AppSettings
     Public Property Language As String = ""            ' "", "el", "en"
     Public Property Dark As Boolean = True
+    ''' <summary>auto, 2511 or 2.1</summary>
+    Public Property Model As String = "auto"
     Public Property Recipe As New Recipe
     Public Property SaveFormat As String = "jpg"
     Public Property SaveFolder As String = ""
@@ -104,6 +106,7 @@ Public Class AppSettings
         End Try
         If s Is Nothing Then s = New AppSettings
         If Not {"jpg", "png", "tif"}.Contains(s.SaveFormat) Then s.SaveFormat = "jpg"
+        If Not {"2511", "2.1"}.Contains(s.Model) Then s.Model = "auto"
         If s.Recipe Is Nothing Then s.Recipe = New Recipe
         s.Recipe.Fix()
         Return s

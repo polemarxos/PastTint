@@ -6,7 +6,8 @@
 - A brush brings back the original wherever the AI changed something it should not have.
 - "Another version" draws the same photo once more, a little differently.
 - Models and engine of LocalMind are used from its folder, with CUDA 13 on RTX 50 cards.
-- Needs a graphics card with 8 GB of memory or more.
+- Smaller cards get the lighter Qwen-Image 2.1 by themselves, also when 2511 runs out of memory. The model can be chosen in the settings.
+- Needs a graphics card with 6 GB of memory or more.
 
 ## 1.2.1
 

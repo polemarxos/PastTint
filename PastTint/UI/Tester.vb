@@ -23,7 +23,7 @@ Public Module Tester
         Say(True, "graphics cards: " & String.Join(", ", Gpu.List().Select(Function(g) $"{g.Index} {g.Name} {g.VramGb:0.0} GB")))
         If opts.Contains("real") Then
             Try
-                RealRun(photos)
+                RealRun(photos, opts)
             Catch ex As Exception
                 Say(False, ex.ToString())
             End Try
@@ -52,11 +52,11 @@ Public Module Tester
     End Function
 
     ''' <summary>
-    ''' The real models on the processor, at a small size: Qwen-Image Edit 2511 with the app's own engine, then SeedVR2 with the
+    ''' The real models on the processor, at a small size: Qwen-Image 2.1 (or 2511) with the app's own engine, then SeedVR2 with the
     ''' CUDA 13 engine and the files of a pretended LocalMind, as on a PC with an RTX 50 card. Takes one to four hours.
     ''' </summary>
-    Private Sub RealRun(photos As String)
-        SdEngine.Forced = "qwen2"
+    Private Sub RealRun(photos As String, opts As String())
+        SdEngine.Forced = If(opts.Contains("2511"), "qwen2", "light4")
         Redrawer.TestPixels = 544 * 544
         Dim get_ = Sub(ids As String())
                        Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()

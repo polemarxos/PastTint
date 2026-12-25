@@ -75,7 +75,25 @@ Public Class Asset
             .Sha256 = "d16776dcd9a28d42758c2958ed3a752aabf20a305252cd64ff2be72b4a78c503"},
         New Asset With {.Id = "qwenvision", .Title = "Qwen2.5-VL vision", .Folder = "models", .FileName = "mmproj-F16.gguf", .Size = 1354163040, .InLocalMind = True,
             .Url = Hf & "unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/mmproj-F16.gguf",
-            .Sha256 = "987dd0733033fb5dd9b124d1ca926ae865572e432384eee7618b2eec3e735e17"}
+            .Sha256 = "987dd0733033fb5dd9b124d1ca926ae865572e432384eee7618b2eec3e735e17"},
+        New Asset With {.Id = "light8", .Title = "Qwen-Image 2.1", .Folder = "models", .FileName = "qwen_image_2.1_int8_convrot.safetensors", .Size = 7256783064, .InLocalMind = True,
+            .Url = Hf & "Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+            .Sha256 = "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d"},
+        New Asset With {.Id = "light4", .Title = "Qwen-Image 2.1 Q4", .Folder = "models", .FileName = "qwen_image_2.1-Q4_0.gguf", .Size = 4197494816, .InLocalMind = True,
+            .Url = Hf & "leejet/Qwen-Image-2.1-GGUF/resolve/0bca76da6edd8a18211e9717454615c1bbaaf6ed/qwen_image_2.1-Q4_0.gguf",
+            .Sha256 = "8d992dc95dcbf13196a4aca893697fb56a5c9263e19e7b40c898be2cf29e9147"},
+        New Asset With {.Id = "lightvae", .Title = "Qwen-Image 2.1 VAE", .Folder = "models", .FileName = "qwen_image_2.1_vae_bf16.safetensors", .Size = 675509688, .InLocalMind = True,
+            .Url = Hf & "Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors",
+            .Sha256 = "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"},
+        New Asset With {.Id = "lightllm", .Title = "Qwen3-VL 8B", .Folder = "models", .FileName = "Qwen3VL-8B-Instruct-Q4_K_M.gguf", .Size = 5027784800, .InLocalMind = True,
+            .Url = Hf & "Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/f982a07559d4a2f6c8744d840bf6fccab30eea96/Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+            .Sha256 = "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2"},
+        New Asset With {.Id = "lightvision", .Title = "Qwen3-VL vision", .Folder = "models", .FileName = "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf", .Size = 752289728, .InLocalMind = True,
+            .Url = Hf & "Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/f982a07559d4a2f6c8744d840bf6fccab30eea96/mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+            .Sha256 = "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd"},
+        New Asset With {.Id = "lightlora", .Title = "Qwen-Image 2.1 Lightning", .Folder = "models", .FileName = "qwen-image-2.1-lightning-4step.safetensors", .Size = 67144280, .InLocalMind = True,
+            .Url = Hf & "lightx2v/Qwen-Image-2.1-Lightning/resolve/6b0a1176327c01522a44276c5da67331a025b6fc/pytorch_lora_weights.safetensors",
+            .Sha256 = "53c69320d4163da51032f90275074028cb098556039c72b45f8dce9f0f9e34a3"}
     }.Concat(SdFiles.Packages).ToArray()
 
     Public Shared Function ById(id As String) As Asset
