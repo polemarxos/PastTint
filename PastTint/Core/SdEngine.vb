@@ -89,6 +89,15 @@ Public Class SdEngine
         Return If(nvidia AndAlso vramGb >= 7.3, "qwen8", "qwen4")
     End Function
 
+    ''' <summary>From the settings: the Lightning LoRA draws in a few steps; without it the model takes its full number of steps.</summary>
+    Public Shared Property Lightning As Boolean = True
+
+    ''' <summary>Steps and guidance, as LocalMind uses them.</summary>
+    Public Shared Function Pace(model As String, lightning As Boolean) As (Steps As Integer, Cfg As String)
+        If lightning Then Return (If(IsEdit(model), 8, 4), "1")
+        Return (20, If(IsEdit(model), "2.5", "6"))
+    End Function
+
     ''' <summary>True for Qwen-Image Edit 2511, False for Qwen-Image 2.1.</summary>
     Public Shared Function IsEdit(model As String) As Boolean
         Return model.StartsWith("edit", StringComparison.Ordinal)
@@ -98,7 +107,7 @@ Public Class SdEngine
     Public Shared Function Needs(gpu As GpuInfo, detail As Boolean) As String()
         Dim e As New SdEngine(gpu), m = e.DrawModel
         If m = "" Then Return {}
-        Dim l = e.Assets().Concat({m}).Concat({"lora", "vae", "llm", "vision"}.Select(Function(x) If(IsEdit(m), "edit", "qwen") & x))
+        Dim l = e.Assets().Concat({m}).Concat({"lora", "vae", "llm", "vision"}.Where(Function(x) x <> "lora" OrElse Lightning).Select(Function(x) If(IsEdit(m), "edit", "qwen") & x))
         Return If(detail, l.Concat({e.Model, "seedvae"}), l).ToArray()
     End Function
 
@@ -130,7 +139,7 @@ Public Class SdEngine
         Run(args.ToArray(), files.Last().Output, progress, ct)
     End Sub
 
-    ''' <summary>Draws a picture again with Qwen-Image Edit 2511 (8 steps) or Qwen-Image 2.1 (4 steps) and its Lightning LoRA, with the settings LocalMind uses.</summary>
+    ''' <summary>Draws a picture again with Qwen-Image Edit 2511 (8 steps) or Qwen-Image 2.1 (4 steps) and its Lightning LoRA, or 20 steps without it, with the settings LocalMind uses.</summary>
     Public Sub Redraw(input As String, output As String, w As Integer, h As Integer, text As String, seed As Integer, progress As Action(Of Double), ct As CancellationToken)
         If Pretend IsNot Nothing Then
             For i = 1 To 20
@@ -143,14 +152,15 @@ Public Class SdEngine
         End If
         Dim id = DrawModel, edit = IsEdit(id), kind = If(edit, "edit", "qwen")
         Dim lora = Asset.ById(kind & "lora").Target(), model_ = Asset.ById(id).Target()
-        Dim steps = If(edit, "8", "4")
-        Log.Write($"Drawing {w} x {h} in {steps} steps: {model_}, LoRA {Path.GetFileName(lora)}")
+        Dim speed = Pace(id, Lightning)
+        Log.Write($"Drawing {w} x {h} in {speed.Steps} steps, cfg {speed.Cfg}: {model_}, " & If(Lightning, "LoRA " & Path.GetFileName(lora), "no LoRA"))
         Dim args As New List(Of String) From {
             "--diffusion-model", model_, "--vae", Asset.ById(kind & "vae").Target(),
             "--llm", Asset.ById(kind & "llm").Target(), "--llm_vision", Asset.ById(kind & "vision").Target(),
-            "--lora-model-dir", Path.GetDirectoryName(lora), "-p", text & $"<lora:{Path.GetFileNameWithoutExtension(lora)}:1>",
-            "--cfg-scale", "1", "--steps", steps, "--sampling-method", "euler",
+            "-p", text & If(Lightning, $"<lora:{Path.GetFileNameWithoutExtension(lora)}:1>", ""),
+            "--cfg-scale", speed.Cfg, "--steps", speed.Steps.ToString(), "--sampling-method", "euler",
             "-W", w.ToString(), "-H", h.ToString(), "--seed", seed.ToString(), "-r", input}
+        If Lightning Then args.AddRange({"--lora-model-dir", Path.GetDirectoryName(lora)})
         If edit Then args.AddRange({"--flow-shift", "3"})
         If Not OnGpu Then
             args.AddRange({"--params-backend", "disk"})

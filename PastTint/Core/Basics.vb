@@ -82,6 +82,8 @@ End Module
 Public Class AppSettings
     Public Property Language As String = ""            ' "", "el", "en"
     Public Property Dark As Boolean = True
+    ''' <summary>The LoRA for few steps.</summary>
+    Public Property Lightning As Boolean = True
     Public Property Recipe As New Recipe
     Public Property SaveFormat As String = "jpg"
     Public Property SaveFolder As String = ""

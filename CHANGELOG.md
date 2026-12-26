@@ -6,6 +6,7 @@
 - A brush brings back the original wherever the AI changed something it should not have.
 - "Another version" draws the same photo once more, a little differently.
 - Models and engine of LocalMind and ZoomClear are used from their folders, with CUDA 13 on RTX 50 cards.
+- The Lightning LoRA (few steps) can be switched off in the settings: slower, with the full number of steps.
 - Shows how much graphics memory and RAM is in use, and the most that a restoration needed.
 - Needs a graphics card with 6 GB of memory or more.
 

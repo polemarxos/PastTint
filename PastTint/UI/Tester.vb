@@ -69,7 +69,9 @@ Public Module Tester
         If grey <> "" Then Prompt.TryNeutral = grey = "1"
         Dim room = Environment.GetEnvironmentVariable("PASTTINT_MARGIN")
         If room <> "" Then Redrawer.TryMargin = room = "1"
-        If Environment.GetEnvironmentVariable("PASTTINT_FULL") = "1" Then Redrawer.TestPixels = 0
+        SdEngine.Lightning = Environment.GetEnvironmentVariable("PASTTINT_LORA") <> "0"
+        Dim side = Environment.GetEnvironmentVariable("PASTTINT_SIDE")
+        If side <> "" Then Redrawer.TestPixels = CDbl(side) * CDbl(side)
         get_(SdEngine.Needs(Nothing, Not compare))
         Dim w As Work = Nothing
         For Each part_ In {(File:="officers", X:=60, Y:=150, Size:=640), (File:="street", X:=0, Y:=0, Size:=0)}
@@ -85,7 +87,7 @@ Public Module Tester
             Png.Save(one.Drawn, Path.Combine(_out, $"real-{part_.File}-drawn.png"))
             Say(one.HasResult AndAlso Not one.NeedsRun(), $"{part_.File} drawn {one.Drawn.W} x {one.Drawn.H} in {clock.Elapsed.TotalMinutes:0} min")
             If w Is Nothing Then w = one
-            If (Not compare OrElse Redrawer.TestPixels = 0) AndAlso w IsNot Nothing Then Exit For
+            If (Not compare OrElse Not SdEngine.Lightning) AndAlso w IsNot Nothing Then Exit For
         Next
         If compare Then Return
         Dim mind = Path.Combine(_out, "LocalMind")

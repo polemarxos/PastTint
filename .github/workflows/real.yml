@@ -21,9 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: edit-raw, neutral: "0", margin: "0" }
-          - { name: edit-grey, neutral: "1", margin: "0" }
-          - { name: edit-grey-margin, neutral: "1", margin: "1" }
+          - { name: edit-raw, model: edit2, neutral: "0", margin: "0", lora: "1", side: "" }
+          - { name: edit-grey, model: edit2, neutral: "1", margin: "0", lora: "1", side: "" }
+          - { name: edit-grey-margin, model: edit2, neutral: "1", margin: "1", lora: "1", side: "" }
+          - { name: small-no-lora, model: qwen4, neutral: "1", margin: "1", lora: "0", side: "384" }
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,7 +55,9 @@ jobs:
       - name: Run
         shell: pwsh
         env:
-          PASTTINT_MODEL: edit2
+          PASTTINT_MODEL: ${{ matrix.model }}
+          PASTTINT_LORA: ${{ matrix.lora }}
+          PASTTINT_SIDE: ${{ matrix.side }}
           PASTTINT_NEUTRAL: ${{ matrix.neutral }}
           PASTTINT_MARGIN: ${{ matrix.margin }}
         run: |

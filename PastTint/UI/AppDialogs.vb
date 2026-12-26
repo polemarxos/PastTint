@@ -5,44 +5,49 @@ Imports System.Windows.Forms
 Public Class SettingsDialog
     Inherits DialogBase
 
-    Private ReadOnly _lang As New Choice, _theme As New Choice
+    Private ReadOnly _lang As New Choice, _theme As New Choice, _lora As New Choice
     Private ReadOnly _mind As Label
     Private ReadOnly _tip As New ToolTip
     Private _folder As String
     Private ReadOnly _set As AppSettings
 
     Public Sub New(settings As AppSettings)
-        MyBase.New(Lang.T("Ρυθμίσεις", "Settings"), 560, 428)
+        MyBase.New(Lang.T("Ρυθμίσεις", "Settings"), 560, 480)
         _set = settings
-        Row(20, Lang.T("Γλώσσα", "Language"), _lang)
+        Row(20, "LoRA", _lora)
+        Dim model = New SdEngine(Gpu.Best()).DrawModel
+        _lora.Add("lightning", Lang.T($"Lightning (γρήγορο, {SdEngine.Pace(model, True).Steps} βήματα)", $"Lightning (fast, {SdEngine.Pace(model, True).Steps} steps)"))
+        _lora.Add("none", Lang.T($"Χωρίς LoRA (αργό, {SdEngine.Pace(model, False).Steps} βήματα)", $"No LoRA (slow, {SdEngine.Pace(model, False).Steps} steps)"))
+        _lora.Value = If(settings.Lightning, "lightning", "none")
+        Row(72, Lang.T("Γλώσσα", "Language"), _lang)
         _lang.Add("el", "Ελληνικά") : _lang.Add("en", "English")
         _lang.Value = If(Lang.Greek, "el", "en")
-        Row(72, Lang.T("Εμφάνιση", "Appearance"), _theme)
+        Row(124, Lang.T("Εμφάνιση", "Appearance"), _theme)
         _theme.Add("dark", Lang.T("Σκούρα", "Dark")) : _theme.Add("light", Lang.T("Φωτεινή", "Light"))
         _theme.Value = If(settings.Dark, "dark", "light")
         _folder = LocalMindModels.Folder
-        AddLabel(Lang.T("Κοινά μοντέλα", "Shared models"), 24, 131, 170, 24, False, 9.5F, True)
-        _mind = AddLabel("", 200, 132, 200, 22, True, 9)
+        AddLabel(Lang.T("Κοινά μοντέλα", "Shared models"), 24, 183, 170, 24, False, 9.5F, True)
+        _mind = AddLabel("", 200, 184, 200, 22, True, 9)
         _mind.AutoEllipsis = True
-        Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(124)}
+        Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(176)}
         pick.Left = Dip(536) - pick.Width
         _mind.Width = pick.Left - Dip(210)
         AddHandler pick.Click, Sub() ChooseMind()
         Body.Controls.Add(pick)
-        AddLabel(Lang.T("Μοντέλα και μηχανή AI που έχουν ήδη το LocalMind ή το ZoomClear χρησιμοποιούνται από εκεί.", "Models and the AI engine that LocalMind or ZoomClear already have are used from there."), 200, 162, 336, 40, True, 8.5F)
+        AddLabel(Lang.T("Μοντέλα και μηχανή AI που έχουν ήδη το LocalMind ή το ZoomClear χρησιμοποιούνται από εκεί.", "Models and the AI engine that LocalMind or ZoomClear already have are used from there."), 200, 214, 336, 40, True, 8.5F)
         ShowMind()
-        AddLabel(Lang.T("Χώρος στον δίσκο", "Disk space"), 24, 214, 170, 24, False, 9.5F, True)
+        AddLabel(Lang.T("Χώρος στον δίσκο", "Disk space"), 24, 266, 170, 24, False, 9.5F, True)
         Dim tools = Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length)
-        AddLabel(Lang.T($"Μοντέλα και εργαλεία: {Fmt.Bytes(tools)}", $"Models and tools: {Fmt.Bytes(tools)}"), 200, 215, 336, 24, True, 9)
-        Dim open As New Btn(Lang.T("Άνοιγμα φακέλου", "Open folder"), "folder") With {.Top = Dip(248)}
+        AddLabel(Lang.T($"Μοντέλα και εργαλεία: {Fmt.Bytes(tools)}", $"Models and tools: {Fmt.Bytes(tools)}"), 200, 267, 336, 24, True, 9)
+        Dim open As New Btn(Lang.T("Άνοιγμα φακέλου", "Open folder"), "folder") With {.Top = Dip(300)}
         AddHandler open.Click, Sub() Shell_.Open(Paths.BaseDir)
         Body.Controls.Add(open)
-        Dim logBtn As New Btn(Lang.T("Αρχείο καταγραφής", "Log file"), "info") With {.Top = Dip(248)}
+        Dim logBtn As New Btn(Lang.T("Αρχείο καταγραφής", "Log file"), "info") With {.Top = Dip(300)}
         logBtn.Left = Dip(536) - logBtn.Width
         open.Left = logBtn.Left - Dip(8) - open.Width
         AddHandler logBtn.Click, Sub() If File.Exists(Log.FilePath) Then Shell_.Open(Log.FilePath)
         Body.Controls.Add(logBtn)
-        AddLabel("PastTint " & GetType(SettingsDialog).Assembly.GetName().Version.ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 320, 512, 22, True, 9)
+        AddLabel("PastTint " & GetType(SettingsDialog).Assembly.GetName().Version.ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 372, 512, 22, True, 9)
         AddButton(Lang.T("Αποθήκευση", "Save"), Look.Primary, DialogResult.OK)
         AddButton(Lang.T("Άκυρο", "Cancel"), Look.Normal, DialogResult.Cancel)
     End Sub
@@ -79,6 +84,8 @@ Public Class SettingsDialog
     ''' <summary>True when the window has to be rebuilt (language or theme).</summary>
     Public Function Apply() As Boolean
         Dim rebuild = (_lang.Value = "el") <> Lang.Greek OrElse (_theme.Value = "dark") <> Theme.Dark
+        _set.Lightning = _lora.Value = "lightning"
+        SdEngine.Lightning = _set.Lightning
         _set.Language = _lang.Value
         _set.Dark = _theme.Value = "dark"
         _set.LocalMindFolder = _folder

@@ -224,6 +224,14 @@ Public Class EngineTests
         Next
         Assert.Equal({"edit8", "editlora", "editvae", "editllm", "editvision"}, SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), False).Where(Function(x) x.StartsWith("edit") OrElse x.StartsWith("qwen")).ToArray())
         Assert.Empty(SdEngine.Needs(Nothing, True))
+        Assert.Equal((8, "1"), SdEngine.Pace("edit8", True)) : Assert.Equal((20, "2.5"), SdEngine.Pace("edit8", False))
+        Assert.Equal((4, "1"), SdEngine.Pace("qwen8", True)) : Assert.Equal((20, "6"), SdEngine.Pace("qwen4", False))
+        SdEngine.Lightning = False
+        Try
+            Assert.DoesNotContain("editlora", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), False))
+        Finally
+            SdEngine.Lightning = True
+        End Try
         Assert.Equal({"qwen8", "qwenlora", "qwenvae", "qwenllm", "qwenvision"}, SdEngine.Needs(Card("NVIDIA GeForce RTX 5050", 7.8), False).Where(Function(x) x.StartsWith("qwen")).ToArray())
         Assert.Contains("sd-vulkan", SdEngine.Needs(Card("AMD Radeon", 16), False))
         Assert.Contains("seed7b", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), True))
