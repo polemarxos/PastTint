@@ -49,6 +49,7 @@ Public Module Program
             LocalMindModels.Search()
             LocalMindModels.Folder = settings.LocalMindFolder
             SdEngine.Lightning = settings.Lightning
+            SdEngine.Light = settings.LightModel
             Dim files = args.Where(Function(a) File.Exists(a) OrElse Directory.Exists(a)).ToArray()
             Dim photos As List(Of Photo) = Nothing
             Do

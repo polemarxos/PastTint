@@ -31,7 +31,7 @@ Opens JPG, PNG, TIFF, BMP and GIF. Saves JPG, PNG and TIFF with the date, place 
 
 - The whole photo is drawn again. Faces can look a little different and small things can change, so compare with the original before you share it.
 - The colours are a guess. The AI knows that grass is green, not which colour a dress had.
-- It needs a graphics card with 6 GB or more. NVIDIA cards with 12 GB or more use Qwen-Image Edit 2511 (best with 32 GB of RAM), all others the lighter Qwen-Image 2.1. PastTint chooses by itself.
+- It needs a graphics card with 6 GB or more. NVIDIA cards with 12 GB or more use Qwen-Image Edit 2511 (best with 32 GB of RAM), all others the lighter Qwen-Image 2.1. PastTint chooses by itself; Qwen-Image 2.1 can also be chosen in the settings.
 - The models are a download of 28 GB for 2511 or 11 to 14 GB for 2.1, plus 4 to 9 GB for large results. They go into the folder `tools`. If you have [LocalMind](https://github.com/polemarxos/LocalMind) or [ZoomClear](https://github.com/polemarxos/ZoomClear), the same models and their engine are used from there (CUDA 13 on RTX 50 cards).
 - Crop away the black and white borders of a scan first (Crop → Remove borders).
 

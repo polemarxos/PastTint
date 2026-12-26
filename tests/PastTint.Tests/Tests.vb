@@ -226,6 +226,14 @@ Public Class EngineTests
         Assert.Empty(SdEngine.Needs(Nothing, True))
         Assert.Equal((8, "1"), SdEngine.Pace("edit8", True)) : Assert.Equal((20, "2.5"), SdEngine.Pace("edit8", False))
         Assert.Equal((4, "1"), SdEngine.Pace("qwen8", True)) : Assert.Equal((20, "6"), SdEngine.Pace("qwen4", False))
+        SdEngine.Light = True
+        Try
+            Assert.Contains("qwen8", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), False))
+            Assert.DoesNotContain("edit8", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), False))
+            Assert.Equal("edit8", New SdEngine(Card("NVIDIA GeForce RTX 5070 Ti", 15.6)).DefaultModel)
+        Finally
+            SdEngine.Light = False
+        End Try
         SdEngine.Lightning = False
         Try
             Assert.DoesNotContain("editlora", SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), False))

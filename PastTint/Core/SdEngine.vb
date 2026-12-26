@@ -69,22 +69,31 @@ Public Class SdEngine
     ''' <summary>The model that redraws on this card: Qwen-Image Edit 2511, on smaller cards Qwen-Image 2.1; empty when it can't run either.</summary>
     Public ReadOnly Property DrawModel As String
         Get
-            Return DrawModelFor(VramGb, Package = "sd-cuda", TooLarge)
+            Return DrawModelFor(VramGb, Package = "sd-cuda", TooLarge OrElse Light)
         End Get
     End Property
 
     ''' <summary>Qwen-Image Edit 2511 ran out of memory: Qwen-Image 2.1 until PastTint is closed.</summary>
     Public Shared Property TooLarge As Boolean
+    ''' <summary>From the settings: Qwen-Image 2.1 also on cards that can run Qwen-Image Edit 2511.</summary>
+    Public Shared Property Light As Boolean
+
+    ''' <summary>What this card gets when nothing is chosen.</summary>
+    Public ReadOnly Property DefaultModel As String
+        Get
+            Return DrawModelFor(VramGb, Package = "sd-cuda")
+        End Get
+    End Property
     ''' <summary>Only for the self-test: a PC without a card uses this small model.</summary>
     Friend Shared Property Forced As String
     ''' <summary>Only for the self-test: (input, output, text) instead of the model.</summary>
     Friend Shared Property Pretend As Action(Of String, String, String)
 
-    Public Shared Function DrawModelFor(vramGb As Double, nvidia As Boolean, Optional tooLarge As Boolean = False) As String
+    Public Shared Function DrawModelFor(vramGb As Double, nvidia As Boolean, Optional light As Boolean = False) As String
         If Forced IsNot Nothing Then Return Forced
         ' cards report a little less than their name says: 6 GB is 5.6 to 6.0, 8 GB 7.6 to 8.0, 12 GB 11.7 to 12.0
         If vramGb < 5.3 Then Return ""
-        If nvidia AndAlso vramGb >= 11 AndAlso Not tooLarge Then Return "edit8"
+        If nvidia AndAlso vramGb >= 11 AndAlso Not light Then Return "edit8"
         ' the 8-bit files are made for NVIDIA cards; other cards and very small ones get a smaller file of the same model
         Return If(nvidia AndAlso vramGb >= 7.3, "qwen8", "qwen4")
     End Function

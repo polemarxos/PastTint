@@ -5,49 +5,53 @@ Imports System.Windows.Forms
 Public Class SettingsDialog
     Inherits DialogBase
 
-    Private ReadOnly _lang As New Choice, _theme As New Choice, _lora As New Choice
+    Private ReadOnly _lang As New Choice, _theme As New Choice, _lora As New Choice, _model As New Choice
     Private ReadOnly _mind As Label
     Private ReadOnly _tip As New ToolTip
     Private _folder As String
     Private ReadOnly _set As AppSettings
 
     Public Sub New(settings As AppSettings)
-        MyBase.New(Lang.T("Ρυθμίσεις", "Settings"), 560, 480)
+        MyBase.New(Lang.T("Ρυθμίσεις", "Settings"), 560, 532)
         _set = settings
-        Row(20, "LoRA", _lora)
-        Dim model = New SdEngine(Gpu.Best()).DrawModel
-        _lora.Add("lightning", Lang.T($"Lightning (γρήγορο, {SdEngine.Pace(model, True).Steps} βήματα)", $"Lightning (fast, {SdEngine.Pace(model, True).Steps} steps)"))
-        _lora.Add("none", Lang.T($"Χωρίς LoRA (αργό, {SdEngine.Pace(model, False).Steps} βήματα)", $"No LoRA (slow, {SdEngine.Pace(model, False).Steps} steps)"))
+        Row(20, Lang.T("Μοντέλο AI", "AI model"), _model)
+        Dim usual = If(SdEngine.IsEdit(New SdEngine(Gpu.Best()).DefaultModel), "Qwen Edit 2511", "Qwen 2.1")
+        _model.Add("auto", Lang.T($"Προεπιλογή ({usual})", $"Default ({usual})"))
+        _model.Add("light", Lang.T("Qwen 2.1 (πιο ελαφρύ)", "Qwen 2.1 (lighter)"))
+        _model.Value = If(settings.LightModel, "light", "auto")
+        Row(72, "LoRA", _lora)
+        _lora.Add("lightning", Lang.T("Lightning (γρήγορο)", "Lightning (fast)"))
+        _lora.Add("none", Lang.T("Χωρίς LoRA (αργό, 20 βήματα)", "No LoRA (slow, 20 steps)"))
         _lora.Value = If(settings.Lightning, "lightning", "none")
-        Row(72, Lang.T("Γλώσσα", "Language"), _lang)
+        Row(124, Lang.T("Γλώσσα", "Language"), _lang)
         _lang.Add("el", "Ελληνικά") : _lang.Add("en", "English")
         _lang.Value = If(Lang.Greek, "el", "en")
-        Row(124, Lang.T("Εμφάνιση", "Appearance"), _theme)
+        Row(176, Lang.T("Εμφάνιση", "Appearance"), _theme)
         _theme.Add("dark", Lang.T("Σκούρα", "Dark")) : _theme.Add("light", Lang.T("Φωτεινή", "Light"))
         _theme.Value = If(settings.Dark, "dark", "light")
         _folder = LocalMindModels.Folder
-        AddLabel(Lang.T("Κοινά μοντέλα", "Shared models"), 24, 183, 170, 24, False, 9.5F, True)
-        _mind = AddLabel("", 200, 184, 200, 22, True, 9)
+        AddLabel(Lang.T("Κοινά μοντέλα", "Shared models"), 24, 235, 170, 24, False, 9.5F, True)
+        _mind = AddLabel("", 200, 236, 200, 22, True, 9)
         _mind.AutoEllipsis = True
-        Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(176)}
+        Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(228)}
         pick.Left = Dip(536) - pick.Width
         _mind.Width = pick.Left - Dip(210)
         AddHandler pick.Click, Sub() ChooseMind()
         Body.Controls.Add(pick)
-        AddLabel(Lang.T("Μοντέλα και μηχανή AI που έχουν ήδη το LocalMind ή το ZoomClear χρησιμοποιούνται από εκεί.", "Models and the AI engine that LocalMind or ZoomClear already have are used from there."), 200, 214, 336, 40, True, 8.5F)
+        AddLabel(Lang.T("Μοντέλα και μηχανή AI που έχουν ήδη το LocalMind ή το ZoomClear χρησιμοποιούνται από εκεί.", "Models and the AI engine that LocalMind or ZoomClear already have are used from there."), 200, 266, 336, 40, True, 8.5F)
         ShowMind()
-        AddLabel(Lang.T("Χώρος στον δίσκο", "Disk space"), 24, 266, 170, 24, False, 9.5F, True)
+        AddLabel(Lang.T("Χώρος στον δίσκο", "Disk space"), 24, 318, 170, 24, False, 9.5F, True)
         Dim tools = Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length)
-        AddLabel(Lang.T($"Μοντέλα και εργαλεία: {Fmt.Bytes(tools)}", $"Models and tools: {Fmt.Bytes(tools)}"), 200, 267, 336, 24, True, 9)
-        Dim open As New Btn(Lang.T("Άνοιγμα φακέλου", "Open folder"), "folder") With {.Top = Dip(300)}
+        AddLabel(Lang.T($"Μοντέλα και εργαλεία: {Fmt.Bytes(tools)}", $"Models and tools: {Fmt.Bytes(tools)}"), 200, 319, 336, 24, True, 9)
+        Dim open As New Btn(Lang.T("Άνοιγμα φακέλου", "Open folder"), "folder") With {.Top = Dip(352)}
         AddHandler open.Click, Sub() Shell_.Open(Paths.BaseDir)
         Body.Controls.Add(open)
-        Dim logBtn As New Btn(Lang.T("Αρχείο καταγραφής", "Log file"), "info") With {.Top = Dip(300)}
+        Dim logBtn As New Btn(Lang.T("Αρχείο καταγραφής", "Log file"), "info") With {.Top = Dip(352)}
         logBtn.Left = Dip(536) - logBtn.Width
         open.Left = logBtn.Left - Dip(8) - open.Width
         AddHandler logBtn.Click, Sub() If File.Exists(Log.FilePath) Then Shell_.Open(Log.FilePath)
         Body.Controls.Add(logBtn)
-        AddLabel("PastTint " & GetType(SettingsDialog).Assembly.GetName().Version.ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 372, 512, 22, True, 9)
+        AddLabel("PastTint " & GetType(SettingsDialog).Assembly.GetName().Version.ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 424, 512, 22, True, 9)
         AddButton(Lang.T("Αποθήκευση", "Save"), Look.Primary, DialogResult.OK)
         AddButton(Lang.T("Άκυρο", "Cancel"), Look.Normal, DialogResult.Cancel)
     End Sub
@@ -84,6 +88,8 @@ Public Class SettingsDialog
     ''' <summary>True when the window has to be rebuilt (language or theme).</summary>
     Public Function Apply() As Boolean
         Dim rebuild = (_lang.Value = "el") <> Lang.Greek OrElse (_theme.Value = "dark") <> Theme.Dark
+        _set.LightModel = _model.Value = "light"
+        SdEngine.Light = _set.LightModel
         _set.Lightning = _lora.Value = "lightning"
         SdEngine.Lightning = _set.Lightning
         _set.Language = _lang.Value

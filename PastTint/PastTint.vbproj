@@ -13,7 +13,7 @@
     <RemoveIntegerChecks>true</RemoveIntegerChecks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>2.0.1</Version>
+    <Version>2.0.2</Version>
     <Product>PastTint</Product>
     <Company>polemarxos</Company>
     <Description>Restores and colorizes old photos</Description>

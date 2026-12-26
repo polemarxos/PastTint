@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2
+
+- The settings have a choice of AI model: the default for the graphics card (Qwen-Image Edit 2511 from 12 GB), or the lighter Qwen-Image 2.1.
+
 ## 2.0.1
 
 - At the start PastTint shows the files that earlier versions downloaded and that are no longer needed (about 1.2 GB), and deletes them when you agree.

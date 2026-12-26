@@ -82,6 +82,8 @@ End Module
 Public Class AppSettings
     Public Property Language As String = ""            ' "", "el", "en"
     Public Property Dark As Boolean = True
+    ''' <summary>Qwen-Image 2.1 instead of the model for this card.</summary>
+    Public Property LightModel As Boolean
     ''' <summary>The LoRA for few steps.</summary>
     Public Property Lightning As Boolean = True
     Public Property Recipe As New Recipe
