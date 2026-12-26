@@ -6,12 +6,13 @@
 
 Everything runs on your own computer: no account, no uploads, no subscription. PastTint downloads its AI models once and then works without internet.
 
+![Before and after](docs/screenshots/before-after.png)
+
 | | |
 |---|---|
-| ![Before and after](docs/screenshots/1-before-after.png) | ![A street in New York about 1900](docs/screenshots/2-street.png) |
-| ![Found damage](docs/screenshots/3-repair.png) | ![Crop](docs/screenshots/4-crop.png) |
+| ![Bringing back the original with a brush](docs/screenshots/original-brush.png) | ![Settings](docs/screenshots/settings.png) |
 
-Photos: Library of Congress.
+Photo: Library of Congress, redrawn by Qwen-Image 2.1.
 
 ## What it does
 
