@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.3
+
+- The settings show every file of the chosen model: where it is used from (PastTint, LocalMind or ZoomClear), or how much has to be downloaded.
+
 ## 2.0.2
 
 - The settings have a choice of AI model: the default for the graphics card (Qwen-Image Edit 2511 from 12 GB), or the lighter Qwen-Image 2.1.

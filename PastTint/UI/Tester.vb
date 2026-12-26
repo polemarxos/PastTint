@@ -292,12 +292,26 @@ Public Module Tester
                 Using s = File.Create(Path.Combine(Paths.Tools, o.Item1, o.Item2)) : s.SetLength(o.Item3) : End Using
             Next
             Dim old = Retired.Find()
-            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "8-settings"), (New BatchDialog(12, "C:\Photos", settings), "9-batch"), (New OldFilesDialog(old), "10-old-files")}
+            ' a PC with a 16 GB card, and a ZoomClear that has some of the files
+            Dim zoom = Path.Combine(_out, "ZoomClear", "tools", "models")
+            Directory.CreateDirectory(zoom)
+            For Each id In {"editllm", "editvision", "seed7b", "seedvae"}
+                Dim a = Asset.ById(id)
+                File.WriteAllText(Path.Combine(zoom, a.FileName), "x")
+                File.WriteAllText(Path.Combine(zoom, a.FileName & ".lmfix"), a.Size.ToString())
+            Next
+            LocalMindModels.Folder = Path.Combine(_out, "ZoomClear")
+            Dim card As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
+            Dim list = Sources.List(card, False, True)
+            Say(list.Count = 9 AndAlso list.Where(Function(r) r.From = "ZoomClear").Count() = 4, $"files of the choice: {list.Count}, from ZoomClear {list.Where(Function(r) r.From = "ZoomClear").Count()}")
+            For Each d In {(DirectCast(New SettingsDialog(settings, card), Form), "8-settings"), (New BatchDialog(12, "C:\Photos", settings), "9-batch"), (New OldFilesDialog(old), "10-old-files")}
                 Using d.Item1
                     d.Item1.Show(f)
                     Shot(d.Item1, tag & "-" & d.Item2)
                 End Using
             Next
+            LocalMindModels.Folder = ""
+            Directory.Delete(Path.Combine(_out, "ZoomClear"), True)
             Say(old.Count = 5 AndAlso Retired.Delete(old).Count = 0 AndAlso Retired.Find().Count = 0, "old files found and deleted")
         End Using
     End Sub

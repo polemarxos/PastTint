@@ -11,11 +11,19 @@ Public Class SettingsDialog
     Private _folder As String
     Private ReadOnly _set As AppSettings
 
-    Public Sub New(settings As AppSettings)
-        MyBase.New(Lang.T("Ρυθμίσεις", "Settings"), 560, 532)
+    Private ReadOnly _gpu As GpuInfo
+    Private ReadOnly _before As String
+    Private ReadOnly _sum As Label
+    Private _files As New List(Of SourceRow)
+
+    ''' <param name="card">Only for the self-test: a PC with this graphics card.</param>
+    Public Sub New(settings As AppSettings, Optional card As GpuInfo = Nothing)
+        MyBase.New(Lang.T("Ρυθμίσεις", "Settings"), 984, 556)
         _set = settings
+        _gpu = If(card, Gpu.Best())
+        _before = LocalMindModels.Folder
         Row(20, Lang.T("Μοντέλο AI", "AI model"), _model)
-        Dim usual = If(SdEngine.IsEdit(New SdEngine(Gpu.Best()).DefaultModel), "Qwen Edit 2511", "Qwen 2.1")
+        Dim usual = If(SdEngine.IsEdit(New SdEngine(_gpu).DefaultModel), "Qwen Edit 2511", "Qwen 2.1")
         _model.Add("auto", Lang.T($"Προεπιλογή ({usual})", $"Default ({usual})"))
         _model.Add("light", Lang.T("Qwen 2.1 (πιο ελαφρύ)", "Qwen 2.1 (lighter)"))
         _model.Value = If(settings.LightModel, "light", "auto")
@@ -39,6 +47,13 @@ Public Class SettingsDialog
         AddHandler pick.Click, Sub() ChooseMind()
         Body.Controls.Add(pick)
         AddLabel(Lang.T("Μοντέλα και μηχανή AI που έχουν ήδη το LocalMind ή το ZoomClear χρησιμοποιούνται από εκεί.", "Models and the AI engine that LocalMind or ZoomClear already have are used from there."), 200, 266, 336, 40, True, 8.5F)
+        AddLabel(Lang.T("Αρχεία αυτής της επιλογής", "Files of this choice"), FilesX, 27, 408, 24, False, 9.5F, True)
+        _sum = AddLabel("", FilesX, 50, 408, 22, True, 9)
+        AddHandler Body.Paint, AddressOf PaintFiles
+        AddHandler Body.MouseMove, AddressOf HoverFiles
+        AddHandler _model.Changed, Sub() ShowFiles()
+        AddHandler _lora.Changed, Sub() ShowFiles()
+        AddHandler FormClosed, Sub() If DialogResult <> DialogResult.OK Then LocalMindModels.Folder = _before
         ShowMind()
         AddLabel(Lang.T("Χώρος στον δίσκο", "Disk space"), 24, 318, 170, 24, False, 9.5F, True)
         Dim tools = Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length)
@@ -60,9 +75,50 @@ Public Class SettingsDialog
         ' the chosen folder first, then the ones PastTint finds by itself
         Dim r = LocalMindModels.RootsOf(_folder).Concat(LocalMindModels.Roots()).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
         Dim apps = {"LocalMind", "ZoomClear"}.Where(Function(n) r.Any(Function(x) x.Contains(n, StringComparison.OrdinalIgnoreCase))).ToList()
-        Dim engine = LocalMindEngine.Find(Gpu.Best())
+        Dim engine = LocalMindEngine.Find(_gpu)
         _mind.Text = If(r.Count = 0, Lang.T("Δεν βρέθηκαν", "Not found"), If(apps.Count = 0, r(0), String.Join(", ", apps)) & If(engine Is Nothing, "", " · " & engine.Title))
         _tip.SetToolTip(_mind, String.Join(vbCrLf, r))
+        ShowFiles()
+    End Sub
+
+    Private Const FilesX As Integer = 552, FilesY As Integer = 80, FileH As Integer = 41
+
+    ''' <summary>For the chosen model and LoRA: where each file is used from, or what has to be downloaded.</summary>
+    Private Sub ShowFiles()
+        _files = Sources.List(_gpu, _model.Value = "light", _lora.Value = "lightning")
+        Dim miss = _files.Where(Function(f) f.Missing).ToList()
+        If _files.Count = 0 Then
+            _sum.Text = Lang.T("Χρειάζεται κάρτα γραφικών με τουλάχιστον 6 GB μνήμη.", "Needs a graphics card with at least 6 GB of memory.")
+        ElseIf miss.Count = 0 Then
+            _sum.Text = Lang.T("Υπάρχουν όλα. Δεν χρειάζεται λήψη.", "Everything is here. Nothing to download.")
+        Else
+            _sum.Text = Lang.T($"Λήψη {Fmt.Bytes(miss.Sum(Function(f) f.Size))} στην πρώτη χρήση", $"Downloads {Fmt.Bytes(miss.Sum(Function(f) f.Size))} at the first use")
+        End If
+        _sum.ForeColor = If(miss.Count > 0, Theme.Accent, Theme.Dim_)
+        Body.Invalidate()
+    End Sub
+
+    Private Sub PaintFiles(sender As Object, e As PaintEventArgs)
+        If _files.Count = 0 Then Return
+        Dim box As New Rectangle(Dip(FilesX), Dip(FilesY), Dip(408), Dip(FileH * _files.Count + 12))
+        Theme.Fill(e.Graphics, box, Dip(8), Theme.Back)
+        For i = 0 To _files.Count - 1
+            Dim f = _files(i), y = box.Y + Dip(6 + FileH * i)
+            Dim from = If(f.Missing, Lang.T("Λήψη ", "Download ") & Fmt.Bytes(f.Size), If(f.From = "", Lang.T("Κοινός φάκελος", "Shared folder"), f.From))
+            TextRenderer.DrawText(e.Graphics, f.Title, Theme.F(9), New Rectangle(box.X + Dip(12), y, Dip(230), Dip(21)), Theme.Ink, TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
+            TextRenderer.DrawText(e.Graphics, from, Theme.F(9, True), New Rectangle(box.Right - Dip(172), y, Dip(160), Dip(21)), If(f.Missing, Theme.Accent, Theme.Ink), TextFormatFlags.VerticalCenter Or TextFormatFlags.Right Or TextFormatFlags.NoPrefix)
+            TextRenderer.DrawText(e.Graphics, If(f.Missing, Lang.T("θα αποθηκευτεί στο ", "will be saved in "), "") & f.Place, Theme.F(8), New Rectangle(box.X + Dip(12), y + Dip(19), box.Width - Dip(24), Dip(18)), Theme.Dim_, TextFormatFlags.VerticalCenter Or TextFormatFlags.PathEllipsis Or TextFormatFlags.NoPrefix)
+        Next
+    End Sub
+
+    Private _tipRow As Integer = -1
+    ''' <summary>The whole path, when it is too long for its row.</summary>
+    Private Sub HoverFiles(sender As Object, e As MouseEventArgs)
+        Dim i = If(e.X < Dip(FilesX) OrElse e.Y < Dip(FilesY + 6), -1, (e.Y - Dip(FilesY + 6)) \ Dip(FileH))
+        If i >= _files.Count Then i = -1
+        If i = _tipRow Then Return
+        _tipRow = i
+        _tip.SetToolTip(Body, If(i < 0, "", _files(i).Place))
     End Sub
 
     Private Sub ChooseMind()
@@ -72,6 +128,7 @@ Public Class SettingsDialog
             If d.ShowDialog(Me) <> DialogResult.OK Then Return
             If LocalMindModels.RootsOf(d.SelectedPath).Count > 0 OrElse Directory.Exists(Path.Combine(d.SelectedPath, "Engine")) Then
                 _folder = d.SelectedPath
+                LocalMindModels.Folder = _folder
                 ShowMind()
                 Return
             End If

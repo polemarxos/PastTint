@@ -116,8 +116,18 @@ Public Class SdEngine
     Public Shared Function Needs(gpu As GpuInfo, detail As Boolean) As String()
         Dim e As New SdEngine(gpu), m = e.DrawModel
         If m = "" Then Return {}
-        Dim l = e.Assets().Concat({m}).Concat({"lora", "vae", "llm", "vision"}.Where(Function(x) x <> "lora" OrElse Lightning).Select(Function(x) If(IsEdit(m), "edit", "qwen") & x))
+        Dim l = e.Assets().Concat(PartsOf(m, Lightning))
         Return If(detail, l.Concat({e.Model, "seedvae"}), l).ToArray()
+    End Function
+
+    ''' <summary>A model and the files that belong to it.</summary>
+    Public Shared Function PartsOf(model As String, lightning As Boolean) As String()
+        Return {model}.Concat({"lora", "vae", "llm", "vision"}.Where(Function(x) x <> "lora" OrElse lightning).Select(Function(x) If(IsEdit(model), "edit", "qwen") & x)).ToArray()
+    End Function
+
+    ''' <summary>The model for a choice in the settings.</summary>
+    Public Function ModelFor(light As Boolean) As String
+        Return DrawModelFor(VramGb, Package = "sd-cuda", light)
     End Function
 
     ''' <summary>The largest part of a photo that fits into the memory at once.</summary>
@@ -127,7 +137,7 @@ Public Class SdEngine
         End Get
     End Property
 
-    Private Function Exe() As String
+    Public Function Exe() As String
         If Shared_ IsNot Nothing AndAlso File.Exists(Shared_.Exe) Then Return Shared_.Exe
         Dim dir = If(OtherFolder(), Path.Combine(Paths.Tools, Asset.ById(Package).Folder))
         Dim hit = Directory.GetFiles(dir, If(OperatingSystem.IsWindows(), "sd-cli.exe", "sd-cli"), SearchOption.AllDirectories).FirstOrDefault()

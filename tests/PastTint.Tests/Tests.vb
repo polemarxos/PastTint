@@ -366,6 +366,35 @@ Public Class EngineTests
     End Sub
 
     <Fact>
+    Public Sub The_settings_know_where_each_file_comes_from()
+        Dim before = Paths.BaseDir, dir = Directory.CreateTempSubdirectory("pt-").FullName
+        Dim amd As New GpuInfo With {.Name = "AMD Radeon RX 7600", .VramBytes = 8L << 30}
+        Try
+            Paths.BaseDir = Path.Combine(dir, "PastTint")
+            Dim own = Path.Combine(Paths.Tools, "models"), zoom = Path.Combine(dir, "ZoomClear", "tools", "models"), mind = Path.Combine(dir, "LocalMind", "Models")
+            Dim put = Sub(folder As String, id As String)
+                          Directory.CreateDirectory(folder)
+                          File.WriteAllText(Path.Combine(folder, Asset.ById(id).FileName), "x") : File.WriteAllText(Path.Combine(folder, Asset.ById(id).FileName & ".lmfix"), Asset.ById(id).Size.ToString())
+                      End Sub
+            put(zoom, "qwenvae") : put(mind, "qwenllm")
+            Directory.CreateDirectory(own)
+            Using s = File.Create(Path.Combine(own, Asset.ById("qwenlora").FileName)) : s.SetLength(Asset.ById("qwenlora").Size) : End Using
+            LocalMindModels.Search()
+            Dim l = Sources.List(amd, False, True)
+            Dim at_ = Function(id As String) l.Single(Function(r) r.Title = Asset.ById(id).Title)
+            Assert.Equal("ZoomClear", at_("qwenvae").From) : Assert.Equal("LocalMind", at_("qwenllm").From) : Assert.Equal("PastTint", at_("qwenlora").From)
+            Assert.True(at_("qwen4").Missing) : Assert.Equal(own, at_("qwen4").Place) : Assert.True(at_("sd-vulkan").Missing)
+            Assert.Equal(Asset.Missing(SdEngine.Needs(amd, True)).Sum(Function(a) a.Size), l.Where(Function(r) r.Missing).Sum(Function(r) r.Size))
+            Assert.DoesNotContain(Sources.List(amd, False, False), Function(r) r.Title = Asset.ById("qwenlora").Title)
+            Assert.Empty(Sources.List(Nothing, False, True))
+        Finally
+            Directory.Delete(dir, True)
+            LocalMindModels.Search()
+            Paths.BaseDir = before
+        End Try
+    End Sub
+
+    <Fact>
     Public Sub Only_old_files_are_deleted()
         Dim before = Paths.BaseDir, dir = Directory.CreateTempSubdirectory("pt-").FullName
         Try
