@@ -21,10 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: old-grey, neutral: "1", words: "" }
-          - { name: new-raw, neutral: "0", words: "Turn this old black and white photo into a modern color photograph, as if it was taken today with a good color camera. Give everything its own natural, rich colors: lifelike skin with healthy tones, natural hair, eyes and lips, colored clothes, green plants, and wood, stone, metal and sky in their true colors. No sepia, no brown or gray tint. Remove all scratches, cracks, folds, tears, stains and dust, and fill the damaged places so that they match what is around them. Keep every person, animal and object that is in the photo, with the same faces, hair, expressions, clothes, poses, background and framing. Do not add anything and do not remove anything." }
-          - { name: new-grey, neutral: "1", words: "Turn this old black and white photo into a modern color photograph, as if it was taken today with a good color camera. Give everything its own natural, rich colors: lifelike skin with healthy tones, natural hair, eyes and lips, colored clothes, green plants, and wood, stone, metal and sky in their true colors. No sepia, no brown or gray tint. Remove all scratches, cracks, folds, tears, stains and dust, and fill the damaged places so that they match what is around them. Keep every person, animal and object that is in the photo, with the same faces, hair, expressions, clothes, poses, background and framing. Do not add anything and do not remove anything." }
-          - { name: short-grey, neutral: "1", words: "Colorize and restore this photo. Vivid, natural, realistic colors with lifelike skin. Remove the scratches and stains. Keep the faces, people, clothes, background and framing exactly the same." }
+          - { name: mirror, margin: "", full: "" }
+          - { name: plain, margin: "plain", full: "" }
+          - { name: full, margin: "", full: "1" }
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,8 +54,9 @@ jobs:
       - name: Run
         shell: pwsh
         env:
-          PASTTINT_WORDS: ${{ matrix.words }}
-          PASTTINT_NEUTRAL: ${{ matrix.neutral }}
+          PASTTINT_NEUTRAL: '1'
+          PASTTINT_MARGIN: ${{ matrix.margin }}
+          PASTTINT_FULL: ${{ matrix.full }}
         run: |
           $out = Join-Path $pwd 'selftest'
           New-Item -ItemType Directory -Force $out | Out-Null

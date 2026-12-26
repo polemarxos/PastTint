@@ -19,6 +19,34 @@ Public Module Redrawer
         Return (Math.Clamp(CInt(Math.Round(w * k / 32)) * 32, 256, 2048), Math.Clamp(CInt(Math.Round(h * k / 32)) * 32, 256, 2048))
     End Function
 
+    ''' <summary>
+    ''' Qwen-Image 2.1 moves the picture by 35 to 45 pixels to the left, whatever its size. The margin around the photo is what
+    ''' gets lost then, not the photo.
+    ''' </summary>
+    Private Const MarginX As Integer = 64
+    Private Const MarginY As Integer = 32
+    ''' <summary>Only for comparing in the self-test: a grey margin instead of the mirrored photo.</summary>
+    Friend Property TryPlainMargin As Boolean
+
+    Public Function AddMargin(p As Pic) As Pic
+        Dim r As New Pic(p.W + 2 * MarginX, p.H + 2 * MarginY)
+        For y = 0 To r.H - 1
+            Dim v = Mirror(y - MarginY, p.H)
+            For x = 0 To r.W - 1
+                Dim u = Mirror(x - MarginX, p.W), i = (y * r.W + x) * 3, j = (v * p.W + u) * 3
+                Dim plain = TryPlainMargin AndAlso (u <> x - MarginX OrElse v <> y - MarginY)
+                For c = 0 To 2 : r.D(i + c) = If(plain, CByte(200), p.D(j + c)) : Next
+            Next
+        Next
+        Return r
+    End Function
+
+    Private Function Mirror(i As Integer, n As Integer) As Integer
+        If i < 0 Then i = -1 - i
+        If i >= n Then i = 2 * n - 1 - i
+        Return Math.Clamp(i, 0, n - 1)
+    End Function
+
     ''' <summary>The photo drawn again, lying exactly over the photo.</summary>
     Public Function Draw(engine As SdEngine, photo As Pic, text As String, seed As Integer, ownColours As Boolean, neutral_ As Boolean, progress As Action(Of Double), ct As CancellationToken) As Pic
         Dim size = DrawSize(photo.W, photo.H)
@@ -27,14 +55,16 @@ Public Module Redrawer
             Dim i = Path.Combine(folder, "in.png"), o = Path.Combine(folder, "out.png")
             Dim input = photo.Resize(size.W, size.H)
             If neutral_ Then input = Neutral(input)
-            Png.Save(input, i)
-            engine.Redraw(i, o, size.W, size.H, text, seed, progress, ct)
+            Dim wide = AddMargin(input)
+            Png.Save(wide, i)
+            engine.Redraw(i, o, wide.W, wide.H, text, seed, progress, ct)
             Dim drawn = Png.Load(o)
-            If drawn.W <> size.W OrElse drawn.H <> size.H Then drawn = drawn.Resize(size.W, size.H)
-            Dim place = Mixing.Locate(input, drawn)
-            Log.Write($"Redrawn at {size.W} x {size.H}, seed {seed}: likeness {place.Still:0.000} to {place.Likeness:0.000}, moved {place.Dx * size.W:0.0} / {place.Dy * size.W:0.0} px, zoom {place.Zoom:0.000}")
+            If drawn.W <> wide.W OrElse drawn.H <> wide.H Then drawn = drawn.Resize(wide.W, wide.H)
+            Dim place = Mixing.Locate(wide, drawn)
+            Log.Write($"Redrawn at {wide.W} x {wide.H}, seed {seed}: likeness {place.Still:0.000} to {place.Likeness:0.000}, moved {place.Dx * wide.W:0.0} / {place.Dy * wide.W:0.0} px, zoom {place.Zoom:0.000}")
             ' a very damaged photo says little about its exact place: then nothing is moved
-            If place.Likeness >= 0.6 AndAlso place.Likeness > place.Still + 0.005 Then drawn = Mixing.MoveBack(drawn, place, EdgeFill(input, Mixing.MoveBack(drawn, place)))
+            If place.Likeness >= 0.6 AndAlso place.Likeness > place.Still + 0.005 Then drawn = Mixing.MoveBack(drawn, place, EdgeFill(wide, Mixing.MoveBack(drawn, place)))
+            drawn = drawn.Crop(MarginX, MarginY, size.W, size.H)
             Return If(ownColours, Mixing.MatchColors(input, drawn), drawn)
         Finally
             Remove(folder)

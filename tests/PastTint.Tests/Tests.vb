@@ -179,6 +179,34 @@ Public Class MemoryTests
 End Class
 
 Public Class EngineTests
+    <Fact>
+    Public Sub A_picture_moved_by_the_model_loses_only_the_margin()
+        Dim photo = New Pic(640, 480)
+        For y = 0 To 479 : For x = 0 To 639 : For c = 0 To 2
+            photo.D((y * 640 + x) * 3 + c) = CByte(128 + 60 * Math.Sin(x / 23.0 + c) * Math.Cos(y / 17.0) + 50 * Math.Sin((x + 2 * y) / 41.0))
+        Next : Next : Next
+        Dim seen = (W:=0, H:=0)
+        SdEngine.Pretend = Sub(i, o, text)
+                               Dim p = Png.Load(i), r As New Pic(p.W, p.H)
+                               seen = (p.W, p.H)
+                               For y = 0 To p.H - 1 : For x = 0 To p.W - 1 : For c = 0 To 2
+                                   r.D((y * p.W + x) * 3 + c) = p.D((y * p.W + Math.Min(p.W - 1, x + 40)) * 3 + c)
+                               Next : Next : Next
+                               Png.Save(r, o)
+                           End Sub
+        Redrawer.TestPixels = 640 * 480
+        Try
+            Dim d = Redrawer.Draw(New SdEngine(Nothing), photo, "", 1, False, False, Nothing, CancellationToken.None)
+            Assert.Equal((640, 480), (d.W, d.H)) : Assert.Equal((768, 544), seen)
+            Dim off = 0.0
+            For y = 10 To 469 : For x = 0 To 39 : off += Math.Abs(CInt(d.D((y * 640 + x) * 3)) - photo.D((y * 640 + x) * 3)) : Next : Next
+            Assert.InRange(off / (460 * 40), 0, 6)
+        Finally
+            SdEngine.Pretend = Nothing
+            Redrawer.TestPixels = 0
+        End Try
+    End Sub
+
 
     Private Shared Function Card(name As String, gb As Double) As GpuInfo
         Return New GpuInfo With {.Name = name, .VramBytes = CLng(gb * (1L << 30))}
