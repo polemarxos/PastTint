@@ -53,8 +53,10 @@ Public Module Redrawer
         Try
             Dim i = Path.Combine(folder, "in.png"), o = Path.Combine(folder, "out.png")
             Dim input = photo.Resize(size.W, size.H)
-            If neutral_ Then input = Neutral(input)
-            Dim margin = If(TryMargin, Not SdEngine.IsEdit(engine.DrawModel)), wide = If(margin, AddMargin(input), input)
+            ' Qwen-Image Edit 2511 colours a brown photo well and hardly moves it; 2.1 needs grey and a margin
+            Dim small = Not SdEngine.IsEdit(engine.DrawModel)
+            If If(Prompt.TryNeutral, neutral_ AndAlso small) Then input = Neutral(input)
+            Dim margin = If(TryMargin, small), wide = If(margin, AddMargin(input), input)
             Png.Save(wide, i)
             engine.Redraw(i, o, wide.W, wide.H, text, seed, progress, ct)
             Dim drawn = Png.Load(o)
