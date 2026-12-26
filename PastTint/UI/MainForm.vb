@@ -1007,6 +1007,11 @@ Public Class MainForm
             Return _memory.Text
         End Get
     End Property
+    ''' <summary>The time of a pretended run does not belong in a screenshot.</summary>
+    Friend Sub TestForgetTime()
+        _took.Clear()
+        UpdateAll()
+    End Sub
     Friend ReadOnly Property TestCanvas As Canvas
         Get
             Return _canvas

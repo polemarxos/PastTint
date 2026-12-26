@@ -48,6 +48,11 @@ Public Module Tester
                 Say(False, "windows " & tag & ": " & ex.ToString())
             End Try
         Next
+        Try
+            If Directory.Exists(Path.Combine(photos, "shots")) Then Shots(Path.Combine(photos, "shots"))
+        Catch ex As Exception
+            Say(False, "screenshots: " & ex.ToString())
+        End Try
         Return If(_failed = 0, 0, 2)
     End Function
 
@@ -151,6 +156,49 @@ Public Module Tester
         While Not t.IsCompleted AndAlso clock.Elapsed.TotalSeconds < seconds : Wait(50) : End While
         Return t.IsCompleted
     End Function
+
+    ''' <summary>The pictures for the README and the website: the window with a result that Qwen-Image 2.1 really drew (it needs hours here).</summary>
+    Private Sub Shots(folder As String)
+        SdEngine.Pretend = Sub(input, output, text)
+                               Dim p = Png.Load(input)
+                               Png.Save(Png.Load(Path.Combine(folder, "result.png")).Resize(p.W, p.H), output)
+                           End Sub
+        Redrawer.TryMargin = False
+        Prompt.TryNeutral = False
+        MemoryInfo.Pretend = Nothing
+        Theme.Dark = True
+        Lang.Greek = False
+        Dim settings As New AppSettings With {.WindowW = Dip(1360), .WindowH = Dip(840)}
+        Using f As New MainForm(settings)
+            f.Show()
+            f.AddFiles({Path.Combine(folder, "officers.png")})
+            Wait(2000)
+            Dim run_ = f.TestRun(Nothing, Sub(ex) Say(False, ex.ToString()))
+            Say(Finish(run_, 300) AndAlso run_.Result, "screenshots: restored")
+            f.TestForgetTime()
+            Dim p = f.Photos(0), src = p.Work.Source
+            Shot(f, "shot-1-before-after")
+            f.TestTool(Tool.Original)
+            p.History.Begin(p.Work, True, False)
+            Brush.Original(p.Work, src.W * 0.31, src.H * 0.62, src.W * 0.06, False)
+            p.History.Commit(p.Work)
+            f.TestCanvas.Redraw()
+            f.TestCanvas.TestHover(New Point(f.TestCanvas.Width \ 2, f.TestCanvas.Height \ 2))
+            Shot(f, "shot-2-original")
+            f.TestUndo(True)
+            f.TestTool(Tool.Paint)
+            p.History.Begin(p.Work, False, True)
+            For x = 0 To 20 : Brush.Paint(p.Work, src.W * (0.5 + 0.004 * x), src.H * (0.62 + 0.007 * x), src.W * 0.05, 20, -45, False, 1, 0) : Next
+            p.History.Commit(p.Work)
+            f.TestCanvas.Redraw()
+            Shot(f, "shot-3-paint")
+            f.TestTool(Tool.Move)
+            Using d As New SettingsDialog(settings)
+                d.Show(f)
+                Shot(d, "shot-4-settings")
+            End Using
+        End Using
+    End Sub
 
     Private Sub Windows(tag As String, photos As String(), full As Boolean)
         Dim settings As New AppSettings With {.WindowW = Dip(1360), .WindowH = Dip(840)}
