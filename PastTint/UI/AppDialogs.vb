@@ -47,7 +47,7 @@ Public Class SettingsDialog
         AddHandler pick.Click, Sub() ChooseMind()
         Body.Controls.Add(pick)
         AddLabel(Lang.T("Μοντέλα και μηχανή AI που έχουν ήδη το LocalMind ή το ZoomClear χρησιμοποιούνται από εκεί.", "Models and the AI engine that LocalMind or ZoomClear already have are used from there."), 200, 266, 336, 40, True, 8.5F)
-        AddLabel(Lang.T("Αρχεία αυτής της επιλογής", "Files of this choice"), FilesX, 27, 408, 24, False, 9.5F, True)
+        AddLabel(Lang.T("Αρχεία αυτής της επιλογής", "Files of this choice"), FilesX, 25, 408, 24, False, 9.5F, True)
         _sum = AddLabel("", FilesX, 50, 408, 22, True, 9)
         AddHandler Body.Paint, AddressOf PaintFiles
         AddHandler Body.MouseMove, AddressOf HoverFiles

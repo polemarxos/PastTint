@@ -193,7 +193,7 @@ Public Module Tester
             f.TestCanvas.Redraw()
             Shot(f, "shot-3-paint")
             f.TestTool(Tool.Move)
-            Using d As New SettingsDialog(settings)
+            Using d As New SettingsDialog(settings, New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30})
                 d.Show(f)
                 Shot(d, "shot-4-settings")
             End Using
