@@ -63,21 +63,37 @@ Public Module Mixing
         Dim k = 64.0 / Math.Max(a.W, a.H)
         Dim w = Math.Max(8, CInt(a.W * k)), h = Math.Max(8, CInt(a.H * k))
         Dim ga = Grey(a, w, h), gb = Grey(b, w, h)
-        Dim best As New Place With {.Zoom = 1, .Likeness = Compare(ga, gb, w, h, 0, 0, 1)}
-        Dim still = best.Likeness
-        Dim stepS = 2.0, stepZ = 0.02
-        While stepS >= 0.12
-            Dim better = False
-            For Each m In {(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)}
-                Dim dx = best.Dx + m.Item1 * stepS, dy = best.Dy + m.Item2 * stepS, z = best.Zoom + m.Item3 * stepZ
-                If Math.Abs(dx) > w * 0.08 OrElse Math.Abs(dy) > h * 0.08 OrElse Math.Abs(z - 1) > 0.09 Then Continue For
-                Dim c = Compare(ga, gb, w, h, dx, dy, z)
-                If c > best.Likeness + 0.00001 Then best = New Place With {.Dx = dx, .Dy = dy, .Zoom = z, .Likeness = c} : better = True
-            Next
-            If Not better Then stepS /= 2 : stepZ /= 2
-        End While
+        Dim still = Compare(ga, gb, w, h, 0, 0, 1)
+        Dim starts As New List(Of Place) From {New Place With {.Zoom = 1, .Likeness = still}}
+        ' first the whole range in large steps, so that a small likeness nearby does not hide the right place further away
+        For iz = -4 To 4 : For ix = -7 To 7 : For iy = -3 To 3
+            Dim p As New Place With {.Dx = ix * w / 40.0, .Dy = iy * h / 40.0, .Zoom = 1 + iz * 0.03}
+            p.Likeness = Compare(ga, gb, w, h, p.Dx, p.Dy, p.Zoom) - Effort(p, w, h)
+            starts.Add(p)
+        Next : Next : Next
+        Dim best = starts(0)
+        For Each first In starts.Skip(1).OrderByDescending(Function(p) p.Likeness).Take(6).Prepend(starts(0)).ToList()
+            Dim here = first, stepS = 2.0, stepZ = 0.02
+            While stepS >= 0.12
+                Dim better = False
+                For Each m In {(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)}
+                    Dim p As New Place With {.Dx = here.Dx + m.Item1 * stepS, .Dy = here.Dy + m.Item2 * stepS, .Zoom = here.Zoom + m.Item3 * stepZ}
+                    If Math.Abs(p.Dx) > w * 0.2 OrElse Math.Abs(p.Dy) > h * 0.12 OrElse Math.Abs(p.Zoom - 1) > 0.14 Then Continue For
+                    p.Likeness = Compare(ga, gb, w, h, p.Dx, p.Dy, p.Zoom) - Effort(p, w, h)
+                    If p.Likeness > here.Likeness + 0.00001 Then here = p : better = True
+                Next
+                If Not better Then stepS /= 2 : stepZ /= 2
+            End While
+            If here.Likeness > best.Likeness + 0.00001 Then best = here
+        Next
+        best.Likeness += Effort(best, w, h)
         best.Dx /= w : best.Dy /= w : best.Still = still
         Return best
+    End Function
+
+    ''' <summary>Of two places that look alike, the nearer one is right.</summary>
+    Private Function Effort(p As Place, w As Integer, h As Integer) As Double
+        Return 0.05 * (Math.Abs(p.Dx) / w + Math.Abs(p.Dy) / h + Math.Abs(p.Zoom - 1))
     End Function
 
     Private Function Compare(a As Single(), b As Single(), w As Integer, h As Integer, dx As Double, dy As Double, z As Double) As Double
@@ -93,7 +109,8 @@ Public Module Mixing
                 n += 1 : sa += av : sb += bv : saa += av * av : sbb += bv * bv : sab += av * bv
             Next
         Next
-        If n < 16 Then Return -1
+        ' a corner that happens to look alike says nothing
+        If n < 16 OrElse n < 0.55 * (w - 4) * (h - 4) Then Return -1
         Dim va = saa / n - sa / n * (sa / n), vb = sbb / n - sb / n * (sb / n)
         ' flat areas (a clear sky) have nothing to compare: they count as alike when both are flat
         If va < 2 AndAlso vb < 2 Then Return 1

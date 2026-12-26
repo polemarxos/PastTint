@@ -201,6 +201,10 @@ Public Class EngineTests
             Dim off = 0.0
             For y = 10 To 469 : For x = 0 To 39 : off += Math.Abs(CInt(d.D((y * 640 + x) * 3)) - photo.D((y * 640 + x) * 3)) : Next : Next
             Assert.InRange(off / (460 * 40), 0, 6)
+            ' far away and larger
+            Dim far As New Mixing.Place With {.Dx = 0.1, .Dy = -0.03, .Zoom = 1.06}
+            Dim found = Mixing.Locate(photo, Mixing.MoveBack(photo, far))
+            Assert.InRange(found.Zoom * far.Zoom, 0.985, 1.015) : Assert.InRange(found.Dx, -0.115, -0.08) : Assert.InRange(found.Dy, 0.015, 0.045)
         Finally
             SdEngine.Pretend = Nothing
             Redrawer.TestPixels = 0
