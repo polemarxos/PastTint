@@ -2,7 +2,7 @@
 
 ## 2.0.0
 
-- New way to restore: Qwen-Image 2.1 looks at the whole photo and draws it again. No smudges, half-filled tears or patchy colours. The old step-by-step repair is gone.
+- New way to restore: Qwen-Image Edit 2511 (Qwen-Image 2.1 on cards with less than 12 GB) looks at the whole photo and draws it again. No smudges, half-filled tears or patchy colours. The old step-by-step repair is gone.
 - A brush brings back the original wherever the AI changed something it should not have.
 - "Another version" draws the same photo once more, a little differently.
 - Models and engine of LocalMind and ZoomClear are used from their folders, with CUDA 13 on RTX 50 cards.

@@ -639,6 +639,12 @@ Public Class MainForm
         Dim failure As Exception = Nothing
         If Not Await RunAsync(p, g, 0, Sub(ex) failure = ex) Then p.Work.Seed = seed
         UpdateAll()
+        If TryCast(failure, EngineException)?.Memory AndAlso Not _closeAfter AndAlso SdEngine.IsEdit(New SdEngine(g).DrawModel) Then
+            Log.Write("Not enough memory for Qwen-Image Edit 2511: Qwen-Image 2.1 until PastTint is closed")
+            SdEngine.TooLarge = True
+            RunOne()
+            Return
+        End If
         If failure IsNot Nothing Then ShowFailure(failure)
         If _closeAfter Then Close()
     End Sub

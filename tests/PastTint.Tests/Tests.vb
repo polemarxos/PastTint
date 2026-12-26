@@ -218,9 +218,11 @@ Public Class EngineTests
 
     <Fact>
     Public Sub The_model_follows_the_card()
-        For Each c In {(15.6, True, "qwen8"), (7.8, True, "qwen8"), (15.9, False, "qwen4"), (5.8, True, "qwen4"), (4.0, True, "")}
-            Assert.Equal(c.Item3, SdEngine.DrawModelFor(c.Item1, c.Item2))
+        For Each c In {(15.6, True, False, "edit8"), (11.8, True, False, "edit8"), (11.8, True, True, "qwen8"), (10.0, True, False, "qwen8"), (7.8, True, False, "qwen8"),
+                       (15.9, False, False, "qwen4"), (5.8, True, False, "qwen4"), (4.0, True, False, "")}
+            Assert.Equal(c.Item4, SdEngine.DrawModelFor(c.Item1, c.Item2, c.Item3))
         Next
+        Assert.Equal({"edit8", "editlora", "editvae", "editllm", "editvision"}, SdEngine.Needs(Card("NVIDIA GeForce RTX 5070 Ti", 15.6), False).Where(Function(x) x.StartsWith("edit") OrElse x.StartsWith("qwen")).ToArray())
         Assert.Empty(SdEngine.Needs(Nothing, True))
         Assert.Equal({"qwen8", "qwenlora", "qwenvae", "qwenllm", "qwenvision"}, SdEngine.Needs(Card("NVIDIA GeForce RTX 5050", 7.8), False).Where(Function(x) x.StartsWith("qwen")).ToArray())
         Assert.Contains("sd-vulkan", SdEngine.Needs(Card("AMD Radeon", 16), False))

@@ -66,31 +66,39 @@ Public Class SdEngine
         End Get
     End Property
 
-    ''' <summary>The Qwen-Image 2.1 file that suits this card; empty when it can't run one.</summary>
+    ''' <summary>The model that redraws on this card: Qwen-Image Edit 2511, on smaller cards Qwen-Image 2.1; empty when it can't run either.</summary>
     Public ReadOnly Property DrawModel As String
         Get
-            Return DrawModelFor(VramGb, Package = "sd-cuda")
+            Return DrawModelFor(VramGb, Package = "sd-cuda", TooLarge)
         End Get
     End Property
 
+    ''' <summary>Qwen-Image Edit 2511 ran out of memory: Qwen-Image 2.1 until PastTint is closed.</summary>
+    Public Shared Property TooLarge As Boolean
     ''' <summary>Only for the self-test: a PC without a card uses this small model.</summary>
     Friend Shared Property Forced As String
     ''' <summary>Only for the self-test: (input, output, text) instead of the model.</summary>
     Friend Shared Property Pretend As Action(Of String, String, String)
 
-    Public Shared Function DrawModelFor(vramGb As Double, nvidia As Boolean) As String
+    Public Shared Function DrawModelFor(vramGb As Double, nvidia As Boolean, Optional tooLarge As Boolean = False) As String
         If Forced IsNot Nothing Then Return Forced
-        ' cards report a little less than their name says: 6 GB is 5.6 to 6.0, 8 GB 7.6 to 8.0
+        ' cards report a little less than their name says: 6 GB is 5.6 to 6.0, 8 GB 7.6 to 8.0, 12 GB 11.7 to 12.0
         If vramGb < 5.3 Then Return ""
-        ' the 8-bit file is made for NVIDIA cards; what is already here comes before a download
-        Return If(nvidia AndAlso vramGb >= 7.3 AndAlso (Asset.ById("qwen8").IsInstalled() OrElse Not Asset.ById("qwen4").IsInstalled()), "qwen8", "qwen4")
+        If nvidia AndAlso vramGb >= 11 AndAlso Not tooLarge Then Return "edit8"
+        ' the 8-bit files are made for NVIDIA cards; other cards and very small ones get a smaller file of the same model
+        Return If(nvidia AndAlso vramGb >= 7.3, "qwen8", "qwen4")
+    End Function
+
+    ''' <summary>True for Qwen-Image Edit 2511, False for Qwen-Image 2.1.</summary>
+    Public Shared Function IsEdit(model As String) As Boolean
+        Return model.StartsWith("edit", StringComparison.Ordinal)
     End Function
 
     ''' <summary>Everything that is needed on this PC; nothing when it can't run a model.</summary>
     Public Shared Function Needs(gpu As GpuInfo, detail As Boolean) As String()
         Dim e As New SdEngine(gpu), m = e.DrawModel
         If m = "" Then Return {}
-        Dim l = e.Assets().Concat({m}).Concat({"qwenlora", "qwenvae", "qwenllm", "qwenvision"})
+        Dim l = e.Assets().Concat({m}).Concat({"lora", "vae", "llm", "vision"}.Select(Function(x) If(IsEdit(m), "edit", "qwen") & x))
         Return If(detail, l.Concat({e.Model, "seedvae"}), l).ToArray()
     End Function
 
@@ -122,7 +130,7 @@ Public Class SdEngine
         Run(args.ToArray(), files.Last().Output, progress, ct)
     End Sub
 
-    ''' <summary>Draws a picture again with Qwen-Image 2.1 and its 4-step Lightning LoRA, with the settings LocalMind uses.</summary>
+    ''' <summary>Draws a picture again with Qwen-Image Edit 2511 (8 steps) or Qwen-Image 2.1 (4 steps) and its Lightning LoRA, with the settings LocalMind uses.</summary>
     Public Sub Redraw(input As String, output As String, w As Integer, h As Integer, text As String, seed As Integer, progress As Action(Of Double), ct As CancellationToken)
         If Pretend IsNot Nothing Then
             For i = 1 To 20
@@ -133,21 +141,23 @@ Public Class SdEngine
             Pretend.Invoke(input, output, text)
             Return
         End If
-        Dim lora = Asset.ById("qwenlora").Target(), model_ = Asset.ById(DrawModel).Target()
-        Const Steps As String = "4"
-        Log.Write($"Drawing {w} x {h} in {Steps} steps: {model_}, LoRA {Path.GetFileName(lora)}")
+        Dim id = DrawModel, edit = IsEdit(id), kind = If(edit, "edit", "qwen")
+        Dim lora = Asset.ById(kind & "lora").Target(), model_ = Asset.ById(id).Target()
+        Dim steps = If(edit, "8", "4")
+        Log.Write($"Drawing {w} x {h} in {steps} steps: {model_}, LoRA {Path.GetFileName(lora)}")
         Dim args As New List(Of String) From {
-            "--diffusion-model", model_, "--vae", Asset.ById("qwenvae").Target(),
-            "--llm", Asset.ById("qwenllm").Target(), "--llm_vision", Asset.ById("qwenvision").Target(),
+            "--diffusion-model", model_, "--vae", Asset.ById(kind & "vae").Target(),
+            "--llm", Asset.ById(kind & "llm").Target(), "--llm_vision", Asset.ById(kind & "vision").Target(),
             "--lora-model-dir", Path.GetDirectoryName(lora), "-p", text & $"<lora:{Path.GetFileNameWithoutExtension(lora)}:1>",
-            "--cfg-scale", "1", "--steps", Steps, "--sampling-method", "euler",
+            "--cfg-scale", "1", "--steps", steps, "--sampling-method", "euler",
             "-W", w.ToString(), "-H", h.ToString(), "--seed", seed.ToString(), "-r", input}
+        If edit Then args.AddRange({"--flow-shift", "3"})
         If Not OnGpu Then
             args.AddRange({"--params-backend", "disk"})
         ElseIf VramGb < 33 Then
             ' parts of the model wait in the memory of the PC until the card needs them
             args.Add("--offload-to-cpu")
-            Dim all = New FileInfo(model_).Length + Asset.ById("qwenllm").Size
+            Dim all = New FileInfo(model_).Length + Asset.ById(kind & "llm").Size
             If all > GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.6 Then args.Add("--mmap")
             args.Add("--vae-tiling")
         End If

@@ -3,7 +3,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 
 ''' <summary>
-''' The restoration: Qwen-Image 2.1 looks at the whole photo and draws it again without the damage. It works at about one
+''' The restoration: Qwen-Image Edit 2511 or 2.1 looks at the whole photo and draws it again without the damage. It works at about one
 ''' megapixel; larger results get their detail from SeedVR2.
 ''' </summary>
 Public Module Redrawer
@@ -25,8 +25,8 @@ Public Module Redrawer
     ''' </summary>
     Private Const MarginX As Integer = 64
     Private Const MarginY As Integer = 32
-    ''' <summary>Only for comparing in the self-test: a grey margin instead of the mirrored photo.</summary>
-    Friend Property TryPlainMargin As Boolean
+    ''' <summary>Only for comparing in the self-test.</summary>
+    Friend Property TryMargin As Boolean?
 
     Public Function AddMargin(p As Pic) As Pic
         Dim r As New Pic(p.W + 2 * MarginX, p.H + 2 * MarginY)
@@ -34,8 +34,7 @@ Public Module Redrawer
             Dim v = Mirror(y - MarginY, p.H)
             For x = 0 To r.W - 1
                 Dim u = Mirror(x - MarginX, p.W), i = (y * r.W + x) * 3, j = (v * p.W + u) * 3
-                Dim plain = TryPlainMargin AndAlso (u <> x - MarginX OrElse v <> y - MarginY)
-                For c = 0 To 2 : r.D(i + c) = If(plain, CByte(200), p.D(j + c)) : Next
+                For c = 0 To 2 : r.D(i + c) = p.D(j + c) : Next
             Next
         Next
         Return r
@@ -55,7 +54,7 @@ Public Module Redrawer
             Dim i = Path.Combine(folder, "in.png"), o = Path.Combine(folder, "out.png")
             Dim input = photo.Resize(size.W, size.H)
             If neutral_ Then input = Neutral(input)
-            Dim wide = AddMargin(input)
+            Dim margin = If(TryMargin, Not SdEngine.IsEdit(engine.DrawModel)), wide = If(margin, AddMargin(input), input)
             Png.Save(wide, i)
             engine.Redraw(i, o, wide.W, wide.H, text, seed, progress, ct)
             Dim drawn = Png.Load(o)
@@ -64,7 +63,7 @@ Public Module Redrawer
             Log.Write($"Redrawn at {wide.W} x {wide.H}, seed {seed}: likeness {place.Still:0.000} to {place.Likeness:0.000}, moved {place.Dx * wide.W:0.0} / {place.Dy * wide.W:0.0} px, zoom {place.Zoom:0.000}")
             ' a very damaged photo says little about its exact place: then nothing is moved
             If place.Likeness >= 0.6 AndAlso place.Likeness > place.Still + 0.005 Then drawn = Mixing.MoveBack(drawn, place, EdgeFill(wide, Mixing.MoveBack(drawn, place)))
-            drawn = drawn.Crop(MarginX, MarginY, size.W, size.H)
+            If margin Then drawn = drawn.Crop(MarginX, MarginY, size.W, size.H)
             Return If(ownColours, Mixing.MatchColors(input, drawn), drawn)
         Finally
             Remove(folder)

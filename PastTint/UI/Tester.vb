@@ -52,12 +52,12 @@ Public Module Tester
     End Function
 
     ''' <summary>
-    ''' The real models on the processor, at a small size: Qwen-Image 2.1 with the app's own engine, then SeedVR2 with the
+    ''' The real models on the processor, at a small size: Qwen-Image 2.1 or Edit 2511 with the app's own engine, then SeedVR2 with the
     ''' CUDA 13 engine and the files of a pretended LocalMind, as on a PC with an RTX 50 card. Takes about two hours.
-    ''' PASTTINT_WORDS and PASTTINT_NEUTRAL try another instruction, and then only draw.
+    ''' The PASTTINT_ variables try other ways, and then it only draws.
     ''' </summary>
     Private Sub RealRun(photos As String, opts As String())
-        SdEngine.Forced = "qwen4"
+        SdEngine.Forced = If(Environment.GetEnvironmentVariable("PASTTINT_MODEL"), "qwen4")
         Redrawer.TestPixels = 544 * 544
         Dim get_ = Sub(ids As String())
                        Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
@@ -67,7 +67,8 @@ Public Module Tester
         Dim compare = other <> "" OrElse grey <> ""
         If other <> "" Then Prompt.TryWords = other
         If grey <> "" Then Prompt.TryNeutral = grey = "1"
-        Redrawer.TryPlainMargin = Environment.GetEnvironmentVariable("PASTTINT_MARGIN") = "plain"
+        Dim room = Environment.GetEnvironmentVariable("PASTTINT_MARGIN")
+        If room <> "" Then Redrawer.TryMargin = room = "1"
         If Environment.GetEnvironmentVariable("PASTTINT_FULL") = "1" Then Redrawer.TestPixels = 0
         get_(SdEngine.Needs(Nothing, Not compare))
         Dim w As Work = Nothing

@@ -21,9 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: mirror, margin: "", full: "" }
-          - { name: plain, margin: "plain", full: "" }
-          - { name: full, margin: "", full: "1" }
+          - { name: edit-raw, neutral: "0", margin: "0" }
+          - { name: edit-grey, neutral: "1", margin: "0" }
+          - { name: edit-grey-margin, neutral: "1", margin: "1" }
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,9 +54,9 @@ jobs:
       - name: Run
         shell: pwsh
         env:
-          PASTTINT_NEUTRAL: '1'
+          PASTTINT_MODEL: edit2
+          PASTTINT_NEUTRAL: ${{ matrix.neutral }}
           PASTTINT_MARGIN: ${{ matrix.margin }}
-          PASTTINT_FULL: ${{ matrix.full }}
         run: |
           $out = Join-Path $pwd 'selftest'
           New-Item -ItemType Directory -Force $out | Out-Null
