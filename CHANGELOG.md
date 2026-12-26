@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- At the start PastTint shows the files that earlier versions downloaded and that are no longer needed (about 1.2 GB), and deletes them when you agree.
+
 ## 2.0.0
 
 - New way to restore: Qwen-Image Edit 2511 (Qwen-Image 2.1 on cards with less than 12 GB) looks at the whole photo and draws it again. No smudges, half-filled tears or patchy colours. The old step-by-step repair is gone.

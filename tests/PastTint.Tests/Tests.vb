@@ -358,6 +358,26 @@ Public Class EngineTests
     End Sub
 
     <Fact>
+    Public Sub Only_old_files_are_deleted()
+        Dim before = Paths.BaseDir, dir = Directory.CreateTempSubdirectory("pt-").FullName
+        Try
+            Paths.BaseDir = dir
+            Dim models = Path.Combine(dir, "tools", "models"), runtime = Path.Combine(dir, "tools", "onnxruntime")
+            For Each d In {models, runtime} : Directory.CreateDirectory(d) : Next
+            Dim old = {Path.Combine(models, "lama.onnx"), Path.Combine(models, "ddcolor_vivid.onnx"), Path.Combine(models, "lama-0123abcd.part"), Path.Combine(runtime, "onnxruntime.dll"), Path.Combine(runtime, "directml.ok")}
+            Dim keep = Asset.All.Where(Function(a) a.FileName IsNot Nothing).Select(Function(a) Path.Combine(models, a.FileName)).Concat({Path.Combine(models, "my own.onnx"), Path.Combine(models, "qwen8-0123abcd.part")}).ToArray()
+            For Each f In old.Concat(keep) : File.WriteAllText(f, "x") : Next
+            Assert.Equal(old.Order(), Retired.Find().Select(Function(f) f.FullName).Order())
+            Assert.Empty(Retired.Delete(Retired.Find()))
+            Assert.All(old, Sub(f) Assert.False(File.Exists(f))) : Assert.All(keep, Sub(f) Assert.True(File.Exists(f)))
+            Assert.False(Directory.Exists(runtime)) : Assert.Empty(Retired.Find())
+        Finally
+            Paths.BaseDir = before
+            Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
     Public Sub Models_and_engine_of_ZoomClear_are_used()
         Dim old = Paths.BaseDir, dir = Directory.CreateTempSubdirectory("pt-").FullName
         Dim amd As New GpuInfo With {.Name = "AMD Radeon RX 7600", .VramBytes = 8L << 30}

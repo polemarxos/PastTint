@@ -286,12 +286,19 @@ Public Module Tester
                 Dim large = files.Select(Function(n) PhotoFiles.Load(n)).Any(Function(q) q.W = src2.W * 2 AndAlso q.H = src2.H * 2)
                 Say(done_ AndAlso all_.Result = 2 AndAlso files.Length = 2 AndAlso large, $"all at once: {files.Length} files, enlarged {large}" & If(all_.Exception Is Nothing, "", all_.Exception.ToString()))
             End If
-            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "8-settings"), (New BatchDialog(12, "C:\Photos", settings), "9-batch")}
+            ' files like the ones 1.2.1 left behind
+            For Each o In {("models", "lama.onnx", 208044816L), ("models", "gfpgan.onnx", 340256686L), ("models", "ddcolor_vivid.onnx", 469652383L), ("models", "scratch.onnx", 75378775L), ("onnxruntime", "DirectML.dll", 18000000L)}
+                Directory.CreateDirectory(Path.Combine(Paths.Tools, o.Item1))
+                Using s = File.Create(Path.Combine(Paths.Tools, o.Item1, o.Item2)) : s.SetLength(o.Item3) : End Using
+            Next
+            Dim old = Retired.Find()
+            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "8-settings"), (New BatchDialog(12, "C:\Photos", settings), "9-batch"), (New OldFilesDialog(old), "10-old-files")}
                 Using d.Item1
                     d.Item1.Show(f)
                     Shot(d.Item1, tag & "-" & d.Item2)
                 End Using
             Next
+            Say(old.Count = 5 AndAlso Retired.Delete(old).Count = 0 AndAlso Retired.Find().Count = 0, "old files found and deleted")
         End Using
     End Sub
 End Module

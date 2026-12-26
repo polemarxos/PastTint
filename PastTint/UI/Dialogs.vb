@@ -104,6 +104,46 @@ Public Class MsgDialog
     End Function
 End Class
 
+''' <summary>Shows which files of earlier versions will be deleted.</summary>
+Public Class OldFilesDialog
+    Inherits DialogBase
+
+    Public Sub New(files As List(Of FileInfo))
+        MyBase.New("PastTint", 560, 200)
+        Const RowH As Integer = 24, Most As Integer = 14
+        AddLabel(Lang.T("Παλιά αρχεία θα διαγραφούν", "Old files will be deleted"), 24, 20, 512, 28, False, 12, True)
+        AddLabel(Lang.T("Τα κατέβασαν παλιότερες εκδόσεις του PastTint και δεν χρειάζονται πια. Οι φωτογραφίες σου και τα μοντέλα που χρησιμοποιούνται τώρα δεν αλλάζουν.",
+                        "Earlier versions of PastTint downloaded them and they are no longer needed. Your photos and the models in use now are not touched."), 24, 52, 512, 42, True)
+        Dim shown = files.Take(If(files.Count > Most, Most - 1, Most)).Select(Function(f) (Name:=Path.GetRelativePath(Paths.BaseDir, f.FullName), Size:=Fmt.Bytes(f.Length))).ToList()
+        If shown.Count < files.Count Then shown.Add((Lang.T($"και άλλα {files.Count - shown.Count}", $"and {files.Count - shown.Count} more"), Fmt.Bytes(files.Skip(shown.Count).Sum(Function(f) f.Length))))
+        Dim box As New Rectangle(Dip(24), Dip(102), Dip(512), Dip(RowH * shown.Count + 16))
+        AddHandler Body.Paint, Sub(s, e)
+                                   Theme.Fill(e.Graphics, box, Dip(8), Theme.Back)
+                                   For i = 0 To shown.Count - 1
+                                       Dim y = box.Y + Dip(8 + RowH * i)
+                                       TextRenderer.DrawText(e.Graphics, shown(i).Name, Theme.F(9), New Rectangle(box.X + Dip(12), y, Dip(390), Dip(RowH)), Theme.Ink, TextFormatFlags.VerticalCenter Or TextFormatFlags.PathEllipsis Or TextFormatFlags.NoPrefix)
+                                       TextRenderer.DrawText(e.Graphics, shown(i).Size, Theme.F(9), New Rectangle(box.Right - Dip(102), y, Dip(90), Dip(RowH)), Theme.Dim_, TextFormatFlags.VerticalCenter Or TextFormatFlags.Right Or TextFormatFlags.NoPrefix)
+                                   Next
+                               End Sub
+        Dim total = AddLabel(Lang.T("Ελευθερώνονται ", "Frees ") & Fmt.Bytes(files.Sum(Function(f) f.Length)), 24, 0, 512, 24, False, 9.5F, True)
+        total.Top = box.Bottom + Dip(12)
+        ClientSize = New Size(ClientSize.Width, total.Bottom + Dip(12) + Foot.Height)
+        AddButton(Lang.T("Διαγραφή", "Delete"), Look.Primary, DialogResult.OK)
+        AddButton(Lang.T("Όχι τώρα", "Not now"), Look.Normal, DialogResult.Cancel)
+    End Sub
+
+    ''' <summary>At the start: nothing happens when there are no old files. "Not now" asks again at the next start.</summary>
+    Public Shared Async Function OfferAsync(owner As Form) As Task
+        Dim files = Await Task.Run(Function() Retired.Find())
+        If files.Count = 0 OrElse owner.IsDisposed Then Return
+        Using d As New OldFilesDialog(files)
+            If d.ShowDialog(owner) <> DialogResult.OK Then Return
+        End Using
+        Dim left = Await Task.Run(Function() Retired.Delete(files))
+        If left.Count > 0 AndAlso Not owner.IsDisposed Then MsgDialog.Fail(owner, Lang.T("Μερικά αρχεία δεν διαγράφηκαν", "Some files were not deleted"), String.Join(vbCrLf, left.Select(Function(f) f.FullName)))
+    End Function
+End Class
+
 ''' <summary>Downloads the missing files and shows how it goes.</summary>
 Public Class DownloadDialog
     Inherits DialogBase

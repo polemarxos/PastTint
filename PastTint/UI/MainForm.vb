@@ -902,6 +902,8 @@ Public Class MainForm
         If Paths.IsFallback Then Log.Write("The program folder is read-only, using " & Paths.BaseDir)
         Updater.RemoveOld()
         Try
+            Await OldFilesDialog.OfferAsync(Me)
+            If IsDisposed Then Return
             Dim u = Await Updater.CheckAsync()
             If u Is Nothing OrElse IsDisposed OrElse Busy Then Return
             If Not MsgDialog.Ask(Me, Lang.T("Νέα έκδοση ", "New version ") & u.Version.ToString(3), u.Notes, Lang.T("Ενημέρωση", "Update")) Then Return
