@@ -71,7 +71,10 @@ Public Module Tester
         Dim w As Work = Nothing
         For Each part_ In {(File:="officers", X:=60, Y:=150, Size:=640), (File:="street", X:=0, Y:=0, Size:=0)}
             Dim whole = PhotoFiles.Load(Path.Combine(photos, part_.File & ".jpg"))
-            Dim one As New Work(If(part_.Size > 0, whole.Crop(part_.X, part_.Y, part_.Size, part_.Size), whole), New Recipe)
+            If part_.Size > 0 Then whole = whole.Crop(part_.X, part_.Y, part_.Size, part_.Size)
+            ' already the size of the drawing: nothing to enlarge
+            Dim small = Redrawer.DrawSize(whole.W, whole.H)
+            Dim one As New Work(whole.Resize(small.W, small.H), New Recipe)
             one.Recipe.Scale = 1
             Dim clock = Stopwatch.StartNew()
             Task.Run(Sub() one.Run(New SdEngine(Nothing), Nothing, CancellationToken.None)).GetAwaiter().GetResult()
